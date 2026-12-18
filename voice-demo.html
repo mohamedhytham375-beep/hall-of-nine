@@ -23,6 +23,15 @@
     background:var(--panel);color:var(--dim);white-space:nowrap}
   .chip.on{color:var(--ok);border-color:#1d3a2c}
   .chip.off{color:var(--bad);border-color:#3a1d1d}
+  .chip.mid{color:var(--warm);border-color:#3a2f1d}
+
+  .status{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px}
+  .status .t{font-size:10px;color:var(--dim);margin-bottom:5px}
+  .status ul{margin:0;padding:0;list-style:none;display:grid;gap:3px}
+  .status li{font-size:11.5px;display:flex;gap:6px;align-items:baseline}
+  .status li b{font-weight:600;min-width:64px;color:var(--dim);font-size:10.5px}
+  .status .yes{color:var(--ok)} .status .no{color:var(--bad)} .status .mid{color:var(--warm)}
+  .status .why{font-size:10.5px;color:var(--dim);margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
 
   .meters{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
   .meter{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
@@ -58,7 +67,7 @@
     linear-gradient(180deg,rgba(5,8,12,0),rgba(5,8,12,.96) 40%);display:flex;gap:8px;align-items:center}
   .mic{flex:1;height:56px;border-radius:16px;border:1px solid #1d3a4c;background:
     radial-gradient(120% 120% at 50% 0%,#123a55,#0a1620);color:var(--ink);font-size:15px;font-weight:600;
-    display:flex;align-items:center;justify-content:center;gap:8px}
+    display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit}
   .mic:active{transform:scale(.99)}
   .mic.rec{border-color:var(--bad);background:radial-gradient(120% 120% at 50% 0%,#4a1414,#180a0a)}
   .icon{width:20px;height:20px;border-radius:50%;border:2px solid currentColor;opacity:.9}
@@ -74,30 +83,29 @@
   button.b{background:#0e1a24;border:1px solid var(--line);color:var(--ink);border-radius:10px;
     padding:9px 6px;font-size:11.5px;font-family:inherit}
   button.b:active{background:#132434}
+  button.b:disabled{opacity:.5}
   button.b.wide{grid-column:1/-1}
+  button.b.main{background:#0f2c3f;border-color:#1d5a78;font-weight:600}
+  button.b.needs:after{content:" · محتاج مايك";font-size:9px;color:var(--warm)}
   pre{margin:0;background:#070d13;border:1px solid var(--line);border-radius:10px;padding:8px;
-    font-size:10.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:38vh;overflow:auto;
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;text-align:left}
+    font-size:10.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:34vh;overflow:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:rtl;text-align:right}
   .warn{background:#241a08;border:1px solid #4a3410;color:#ffce7a;border-radius:10px;padding:7px 9px;
     font-size:11px;margin-bottom:8px;display:none}
   .warn.show{display:block}
-  .sent{font-size:12.5px;margin-bottom:6px}
-  .sent b{color:var(--holo)}
 </style>
 </head>
 <body>
 
 <header>
-  <div>
-    <h1>قاعة التسعة · الصوت</h1>
-    <div class="sub">يسمعوا · يتكلموا · حضور محلي · عقل محلي ورا سيب</div>
-  </div>
+  <h1>قاعة التسعة · الصوت</h1>
+  <div class="sub">يسمعوا · يتكلموا · حضور محلي · عقل محلي ورا سيب</div>
   <div class="chips" id="chips"></div>
 </header>
 
 <div class="warn" id="warn"></div>
 
-<div class="sub" style="margin:-2px 0 8px">١) اختار شخصية &nbsp; ٢) دوس «اضغط واتكلم» &nbsp; ٣) افتح «القياس والاختبار» وشغّل الأرقام</div>
+<div class="status" id="status"></div>
 
 <div class="meters">
   <div class="meter">
@@ -123,18 +131,17 @@
 <details id="panel">
   <summary>القياس والاختبار</summary>
   <div class="body">
-    <div class="sent" id="sentHint">اختر شخصية من فوق، وبعدين دوس على المايك.</div>
     <div class="btns">
-      <button class="b" id="tAnalysis">قياس تحليل الصوت</button>
-      <button class="b" id="tLadder">قياس الأصوات التسعة</button>
-      <button class="b" id="tVoice">قياس زمن الصوت</button>
-      <button class="b" id="tRec">قياس ١٠ جمل</button>
-      <button class="b" id="tTts">قياس أصوات الكلام (مايك)</button>
-      <button class="b wide" id="tAll">تشغيل كل القياسات</button>
-      <button class="b" id="tCopy">انسخ النتايج JSON</button>
+      <button class="b main wide" id="tAll">شغّل كل القياسات المتاحة</button>
+      <button class="b" id="tAnalysis">تحليل الصوت</button>
+      <button class="b" id="tLadder">التسعة (ترددات)</button>
+      <button class="b" id="tVoice">زمن الصوت</button>
+      <button class="b needs" id="tRec">١٠ جمل</button>
+      <button class="b needs" id="tTts">أصوات الكلام</button>
+      <button class="b" id="tCopy">انسخ النتايج</button>
       <button class="b" id="tReset">صفّر</button>
     </div>
-    <pre id="out">جاهز.</pre>
+    <pre id="out">لسه مفيش قياس. دوس «شغّل كل القياسات المتاحة».</pre>
   </div>
 </details>
 
@@ -143,7 +150,7 @@
   <button class="b" id="sim" style="height:56px;padding:0 12px;font-size:11px;line-height:1.25">تجربة<br>بدون مايك</button>
 </div>
 
-<script src="voice.js?v=1.1.1"></script>
+<script src="voice.js?v=1.1.2"></script>
 <script>
 (function(){
   'use strict';
@@ -151,30 +158,46 @@
   var $ = function(id){ return document.getElementById(id); };
   var sel = 'orchestrator';
   var listening = false;
-  var talking = {};
+  var micState = 'unknown';   // unknown | granted | denied
+  var tapped = false;
 
-  /* ── شيبس البيئة ── */
-  function chips(){
+  function setOut(t){ $('out').textContent = t; }
+
+  /* ── حالة الجهاز: إيه الشغال وإيه الناقص، وليه ── */
+  function renderStatus(){
     var e = HV.env();
-    var items = [
-      ['مايك', e.hasGetUserMedia, e.hasGetUserMedia?'':'مش متاح'],
-      ['سمع', e.hasSpeechRecognition, e.hasSpeechRecognition?'':'مش متاح'],
-      ['كلام', e.hasSpeechSynthesis, e.hasSpeechSynthesis?'':'مش متاح'],
-      ['عربي', !!e.chosenVoice, e.chosenVoice? '✓' : 'مفيش'],
-      ['https', e.secure, e.secure?'':'لأ']
+    var mic = micState === 'granted' ? ['ok','متاح']
+            : micState === 'denied' ? ['bad','مرفوض']
+            : ['mid','لسه ما اتجربش'];
+    var rows = [
+      ['مايك', mic[0], mic[1] + (e.hasGetUserMedia ? '' : ' — المتصفح مابيدعموش')],
+      ['سمع', e.hasSpeechRecognition ? 'ok' : 'bad', e.hasSpeechRecognition ? 'SpeechRecognition شغال (ar-EG)' : 'المتصفح مابيدعموش'],
+      ['كلام', e.hasSpeechSynthesis ? (e.chosenVoice ? 'ok' : 'mid') : 'bad',
+        !e.hasSpeechSynthesis ? 'المتصفح مابيدعموش'
+        : (e.chosenVoice ? 'صوت عربي: ' + e.chosenVoice : 'مفيش صوت عربي على الجهاز — هتنطق نغمة هوية')],
+      ['لمسة', tapped ? 'ok' : 'mid', tapped ? 'حصلت — الصوت مسموح' : 'مفيش لمسة لسه — المتصفح هيمنع الصوت']
     ];
-    $('chips').innerHTML = items.map(function(it){
-      var cls = it[1] ? 'on' : 'off';
-      return '<span class="chip '+cls+'">'+it[0]+' '+(it[2]||'')+'</span>';
+    $('status').innerHTML = '<div class="t">حالة الجهاز</div><ul>' + rows.map(function(r){
+      return '<li><b>'+r[0]+'</b><span class="'+r[1]+'">'+r[2]+'</span></li>';
+    }).join('') + '</ul><div class="why" id="why"></div>';
+
+    var canNoMic = 3;
+    var canMic = (e.hasGetUserMedia && e.hasSpeechRecognition) ? 2 : 0;
+    $('why').textContent = 'على الجهاز ده: ' + canNoMic + ' قياسات شغالة من غير مايك، و' +
+      canMic + ' محتاجين مايك. الأرقام اللي بتطلع هنا كلها مقاسة فعلاً — اللي مش مقاس بيتكتب «مش مقاس» مش رقم.';
+
+    $('chips').innerHTML = [
+      ['مايك', e.hasGetUserMedia],
+      ['سمع', e.hasSpeechRecognition],
+      ['كلام', e.hasSpeechSynthesis],
+      ['عربي', !!e.chosenVoice],
+      ['https', e.secure]
+    ].map(function(it){
+      return '<span class="chip '+(it[1]?'on':'off')+'">'+it[0]+'</span>';
     }).join('');
-    if(!e.chosenVoice){
-      $('warn').className = 'warn show';
-      $('warn').textContent = 'الجهاز ده ماعندهوش صوت عربي في المتصفح — الشخصيات هتكتب ومش هتتكلم. على أندرويد كروم فيه أصوات عربية.';
-    }
-    if(!e.hasSpeechRecognition){
-      $('warn').className = 'warn show';
-      $('warn').textContent = 'البراوزر ده مابيدعمش SpeechRecognition — السمع مش هيشتغل. أندرويد كروم بيدعمه.';
-    }
+
+    $('tRec').disabled = !(e.hasGetUserMedia && e.hasSpeechRecognition);
+    $('tTts').disabled = !(e.hasGetUserMedia && e.hasSpeechSynthesis);
     return e;
   }
 
@@ -189,22 +212,20 @@
     }).join('');
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function(el){
       el.addEventListener('click', function(){
+        tapped = true;
         sel = el.getAttribute('data-role');
         HV.setRole(sel);
         Array.prototype.forEach.call(document.querySelectorAll('.card'), function(c){ c.classList.remove('sel'); });
         el.classList.add('sel');
-        var r = HV.roleById(sel);
-        $('sentHint').textContent = 'الشخصية: ' + r.ar + ' — ' + r.f0.toFixed(1) + ' هرتز. دوس على المايك واتكلم.';
-        // كلمة تعريفية قصيرة
-        speakRole(sel, r.bank.greet[0]);
+        renderStatus();
+        speakRole(sel, HV.roleById(sel).bank.greet[0]);
       });
     });
   }
 
   function talkGlow(roleId, on){
     var el = document.querySelector('.card[data-role="'+roleId+'"]');
-    if(!el) return;
-    el.classList.toggle('talk', !!on);
+    if(el) el.classList.toggle('talk', !!on);
   }
 
   function speakRole(roleId, text){
@@ -217,27 +238,35 @@
           ') · شغّلت نغمة الهوية ' + HV.roleById(roleId).f0.toFixed(1) + ' هرتز';
         return res;
       }
-      $('num').textContent = 'صوت: بداية ' + Math.round(res.startMs) + ' مللي' +
-        ' · مدة ' + (res.totalMs==null?'—':Math.round(res.totalMs)+' مللي') +
-        ' · pitch ' + (res.pitch!=null?res.pitch.toFixed(2):'—');
+      $('num').textContent = 'صوت: بداية ' + Math.round(res.startMs) + ' مللي · مدة ' +
+        (res.totalMs==null?'—':Math.round(res.totalMs)+' مللي') + ' · pitch ' + res.pitch.toFixed(2);
       return res;
     }).catch(function(e){ talkGlow(roleId,false); $('num').textContent='خطأ صوت: '+e.message; });
   }
 
   /* ── الحضور ── */
-  var pres = { rms:0, f0:null, cost:null };
   HV.on('presence', function(p){
     if(p.state === 'ready' || p.state === 'idle') return;
-    pres.rms = p.rms; pres.f0 = p.f0; pres.cost = p.costMs;
     $('mRms').textContent = p.rms.toFixed(4) + ' · ' + p.state;
     $('bRms').style.width = Math.min(100, p.rms*900) + '%';
     $('mF0').textContent = p.f0 ? p.f0.toFixed(1) + ' هرتز' : '—';
     $('bF0').style.width = p.f0 ? Math.min(100, (p.f0/400)*100) + '%' : '0%';
   });
 
+  function startPresence(){
+    return HV.presence.start().then(function(){ micState='granted'; renderStatus(); return true; })
+      .catch(function(err){ micState='denied'; renderStatus();
+        $('heard').textContent = 'المايك مش متاح: ' + (err && err.message ? err.message : err);
+        return false; });
+  }
+
   /* ── السمع ── */
   function startListen(){
     if(listening) return;
+    if(!HV.recognition.supported){
+      $('heard').textContent = 'المتصفح ده مابيدعمش SpeechRecognition — السمع مش ممكن عليه.';
+      return;
+    }
     listening = true;
     $('mic').classList.add('rec');
     $('micTxt').textContent = 'سامعك…';
@@ -254,7 +283,7 @@
       }
       $('heard').textContent = res.heard;
       $('reply').textContent = res.reply;
-      $('num').textContent = 'STT ' + res.sttMs + ' مللي · جسم ' + res.bodyMs +
+      $('num').textContent = 'تعرّف ' + res.sttMs + ' مللي · جسم ' + res.bodyMs +
         ' مللي · استدعاء الصوت ' + (res.voiceCallMs==null?'—':res.voiceCallMs) +
         ' مللي · أول صوت ' + (res.voiceMs==null?'مش متاح':res.voiceMs+' مللي');
     }).catch(function(e){
@@ -266,20 +295,22 @@
   }
 
   $('mic').addEventListener('click', function(){
-    // لازم تفاعل مستخدم قبل getUserMedia و SpeechRecognition على الموبايل
-    HV.presence.start().catch(function(){ /* المايك ممكن يكون مقفول — السمع لوحده بيشتغل */ });
-    startListen();
+    tapped = true;
+    renderStatus();
+    startPresence().then(startListen);
   });
 
   $('sim').addEventListener('click', function(){
-    HV.presence.start().catch(function(){});
+    tapped = true; renderStatus();
+    startPresence();
     var lines = ['يا أمن إيه أخبار القاعة','مين إنت','شكرا يا جماعة','مش سامعك قول تاني','يلا بينا نبدأ'];
     var t = lines[Math.floor(Math.random()*lines.length)];
-    $('heard').textContent = t + ' (محاكاة)';
+    $('heard').textContent = t + ' (محاكاة — مش تعرّف حقيقي)';
     HV.react({ text: t, tSpeechEnd: performance.now(), sttMs: 0 }).then(function(r){
       $('reply').textContent = r.reply;
-      $('num').textContent = 'جسم ' + r.bodyMs + ' مللي · استدعاء الصوت ' + (r.voiceCallMs==null?'—':r.voiceCallMs) +
-        ' مللي · أول صوت ' + (r.voiceMs==null? 'مش متاح' : r.voiceMs + ' مللي');
+      $('num').textContent = 'جسم ' + r.bodyMs + ' مللي · استدعاء الصوت ' +
+        (r.voiceCallMs==null?'—':r.voiceCallMs) + ' مللي · أول صوت ' +
+        (r.voiceMs==null? 'مش متاح' : r.voiceMs + ' مللي');
     });
   });
 
@@ -288,138 +319,195 @@
     setTimeout(function(){ talkGlow(b.role, false); }, 700);
   });
 
-  /* ── القياسات ── */
-  function show(obj){ $('out').textContent = JSON.stringify(obj, null, 1); }
+  /* ══════════ القياسات ══════════ */
+  function ladderText(r){
+    var lines = r.rows.map(function(x){
+      return x.role.padEnd(13) + ' مطلوب ' + x.expectedHz.toFixed(1) +
+        ' · مقاس ' + (x.measuredHz==null?'—':x.measuredHz.toFixed(2)) +
+        ' · فرق ' + (x.errorHz==null?'—':x.errorHz.toFixed(2)) + ' · pitch ' + x.pitchParam;
+    });
+    return 'سلم الأصوات — نغمة الهوية المركّبة (مقاس من الصفحة)\n' + lines.join('\n') +
+      '\n\nأقرب زوج: ' + (r.minGap?r.minGap.pair+' = '+r.minGap.semitones+' نصف تون':'—') +
+      '\nالمطلوب ≥ 2 → ' + (r.pass?'نجح':'فشل');
+  }
+
+  function analysisText(a){
+    return 'تحليل الصوت المحلي — ' + a.frames + ' فريم\n' +
+      'المتوسط: ' + a.meanMs + ' مللي/فريم · p95: ' + a.p95Ms + ' · أقصى: ' + a.maxMs +
+      '\nفاصل التحديث: ' + a.intervalMs + ' مللي' +
+      '\nالأسوأ من بداية الفريم للحدث: ' + a.endToEndWorstMs + ' مللي' +
+      '\nالمطلوب ≤ 100 → ' + (a.pass?'نجح':'فشل');
+  }
+
+  function voiceText(v){
+    var ok = v.rows.filter(function(x){ return x.started; }).length;
+    var lines = v.rows.map(function(x){
+      return x.role.padEnd(13) + (x.started ? ' بداية ' + x.startMs + ' مللي · مدة ' + x.totalMs
+        : ' مش متاح (' + (x.error||'no-start') + ')');
+    });
+    return 'زمن الصوت (speak → onstart)\n' + lines.join('\n') +
+      '\n\nاشتغل ' + ok + '/9' + (ok ? ' · متوسط البداية ' + v.meanStartMs + ' مللي · أقصى ' + v.maxStartMs : '');
+  }
+
+  /* ملخّص عربي — ده اللي بيتقرا في الآخر */
+  function summaryAr(){
+    var a = window.__lastAnalysis, l = window.__lastLadder, v = window.__lastVoice;
+    var s = window.__lastTts, rec = window.__lastRec;
+    var L = [];
+    var e = HV.env();
+
+    L.push('خلصت. اللي اتقاس فعلاً على الجهاز ده:');
+    if(a) L.push('• تحليل الصوت: ' + a.meanMs + ' مللي للفريم، وأسوأ حالة من بداية الفريم للحدث ' +
+      a.endToEndWorstMs + ' مللي (المطلوب ١٠٠) — ' + (a.pass?'عدّى':'عدّى الحد'));
+    if(l) L.push('• التسعة: أقرب صوتين بينهم ' + (l.minGap?l.minGap.semitones:'—') +
+      ' نصف تون (المطلوب ٢) — ' + (l.pass?'عدّى':'أقل من المطلوب') + '. ده تردد نغمة الهوية، مش صوت الكلام.');
+    if(v) {
+      var ok = v.rows.filter(function(x){return x.started;}).length;
+      L.push('• بداية الصوت: ' + (ok ? 'متوسط ' + v.meanStartMs + ' مللي في ' + ok + '/9' : 'مش اشتغل على الجهاز ده'));
+    }
+
+    L.push('');
+    L.push('اللي مش مقاس على الجهاز ده:');
+    if(!rec) L.push('• دقة التعرّف على ١٠ جمل — محتاجة مايك، وصوتك إنت. دوس «١٠ جمل».');
+    if(!s) L.push('• تردد صوت الكلام الحقيقي — محتاج مايك يسمع السماعة. دوس «أصوات الكلام».');
+    if(!e.chosenVoice) L.push('• مفيش صوت عربي على الجهاز، فالكلام مش هيطلع بالعربي هنا.');
+    if(!tapped) L.push('• مفيش لمسة حصلت، فالمتصفح هيمنع أي صوت.');
+
+    L.push('');
+    L.push('الأرقام دي مقاسة على البراوزر ده بس (مش على تليفونك). عشان تعرف أرقام تليفونك، افتح الصفحة عليه وشغّل نفس الأزرار.');
+    return L.join('\n');
+  }
+
+  function payload(){
+    return {
+      env: HV.env(),
+      mic: micState,
+      analysis: window.__lastAnalysis || null,
+      ladder: window.__lastLadder || null,
+      voiceLatency: window.__lastVoice || null,
+      spokenF0: window.__lastTts || null,
+      recognize: window.__lastRec || null,
+      metrics: HV.selfTest.summarize(),
+      summaryAr: summaryAr()
+    };
+  }
+
+  /* ── ضغطة واحدة: كل اللي ممكن من غير مايك ── */
+  $('tAll').addEventListener('click', async function(){
+    var btn = this;
+    tapped = true; renderStatus();
+    btn.disabled = true;
+    try {
+      setOut('١/٣ — تحليل الصوت المحلي…');
+      window.__lastAnalysis = HV.selfTest.analysisLatency(150);
+      setOut('٢/٣ — التسعة…');
+      window.__lastLadder = await HV.selfTest.voiceLadder();
+      setOut('٣/٣ — زمن الصوت…');
+      window.__lastVoice = await HV.selfTest.voiceLatency();
+    } catch(err) {
+      setOut('وقفت عند: ' + err.message + '\n\n' + (window.__lastLadder ? ladderText(window.__lastLadder) : ''));
+      btn.disabled = false; btn.textContent = 'شغّل كل القياسات المتاحة';
+      return;
+    }
+    btn.disabled = false;
+    var a = window.__lastAnalysis, l = window.__lastLadder, v = window.__lastVoice;
+    var voiceOk = v.rows.filter(function(x){ return x.started; }).length;
+    setOut(summaryAr() + '\n\n────────\n' +
+      'تحليل: متوسط ' + a.meanMs + ' · أسوأ ' + a.endToEndWorstMs + ' مللي\n' +
+      'التسعة: أقرب زوج ' + (l.minGap?l.minGap.semitones:'—') + ' نصف تون\n' +
+      'الصوت: ' + (voiceOk ? voiceOk + '/9 بداية متوسط ' + v.meanStartMs + ' مللي' : 'مش متاح على الجهاز ده'));
+  });
 
   $('tAnalysis').addEventListener('click', function(){
-    var r = HV.selfTest.analysisLatency(150);
-    $('out').textContent =
-      'تحليل الصوت المحلي — 150 فريم\n' +
-      'المتوسط: ' + r.meanMs + ' مللي/فريم\n' +
-      'p95: ' + r.p95Ms + ' مللي\n' +
-      'أقصى: ' + r.maxMs + ' مللي\n' +
-      'فاصل التحديث: ' + r.intervalMs + ' مللي\n' +
-      'الأسوأ من بداية الفريم للحدث: ' + r.endToEndWorstMs + ' مللي\n' +
-      'المطلوب ≤ 100 → ' + (r.pass ? 'نجح' : 'فشل');
-    window.__lastAnalysis = r;
+    tapped = true; renderStatus();
+    window.__lastAnalysis = HV.selfTest.analysisLatency(150);
+    setOut(analysisText(window.__lastAnalysis));
   });
 
   $('tLadder').addEventListener('click', function(){
-    $('out').textContent = 'بحسب…';
+    tapped = true; renderStatus();
+    setOut('بحسب…');
     HV.selfTest.voiceLadder().then(function(r){
-      var lines = r.rows.map(function(x){
-        return x.role.padEnd(13) + ' مطلوب ' + x.expectedHz.toFixed(1) +
-          ' · مقاس ' + (x.measuredHz==null?'—':x.measuredHz.toFixed(2)) +
-          ' · فرق ' + (x.errorHz==null?'—':x.errorHz.toFixed(2)) + ' · pitch ' + x.pitchParam;
-      });
-      $('out').textContent = 'سلم الأصوات (مقاس من الصفحة)\n' + lines.join('\n') +
-        '\n\nأقرب زوج: ' + r.minGap.pair + ' = ' + r.minGap.semitones + ' نصف تون' +
-        '\nالمطلوب ≥ 2 → ' + (r.pass?'نجح':'فشل');
-      window.__lastLadder = r;
-    }).catch(function(e){ $('out').textContent = 'خطأ: ' + e.message; });
+      window.__lastLadder = r; setOut(ladderText(r));
+    }).catch(function(e){ setOut('خطأ: ' + e.message); });
   });
 
   $('tVoice').addEventListener('click', function(){
-    $('out').textContent = 'بينطق…';
+    tapped = true; renderStatus();
+    setOut('بينطق…');
     HV.selfTest.voiceLatency().then(function(r){
-      var lines = r.rows.map(function(x){
-        return x.role.padEnd(13) + ' بداية ' + (x.startMs==null?'—':x.startMs) +
-          ' مللي · مدة ' + (x.totalMs==null?'—':x.totalMs) +
-          (x.error ? ' · ' + x.error : '');
-      });
-      $('out').textContent = 'زمن الصوت (speak → onstart)\n' + lines.join('\n') +
-        '\n\nمتوسط البداية: ' + r.meanStartMs + ' مللي · أقصى: ' + r.maxStartMs;
-      window.__lastVoice = r;
-    }).catch(function(e){ $('out').textContent = 'خطأ: ' + e.message; });
+      window.__lastVoice = r; setOut(voiceText(r));
+    }).catch(function(e){ setOut('خطأ: ' + e.message); });
   });
 
-  $('tTts').addEventListener('click', function(){
-    $('out').textContent = 'بسمع التسعة واحد واحد… خلّي الصوت عالي.';
+  $('tTts').addEventListener('click', async function(){
+    tapped = true; renderStatus();
+    var ok = await startPresence();
+    if(!ok) return;
+    setOut('بسمع التسعة واحد واحد… خلّي الصوت عالي.');
     HV.selfTest.spokenF0().then(function(r){
+      window.__lastTts = r;
       var lines = r.rows.map(function(x){
         return x.role.padEnd(13) + ' مطلوب ' + x.expectedHz.toFixed(1) +
-          ' · مقاس ' + (x.measuredHz==null?'—':x.measuredHz) +
+          ' · مقاس ' + (x.measuredHz==null?'مش مقاس':x.measuredHz) +
           ' · عينات ' + x.samples + (x.speakError? ' · '+x.speakError : '');
       });
-      $('out').textContent = 'أصوات الكلام الحقيقية (مايك)\n' + lines.join('\n') +
+      setOut('أصوات الكلام الحقيقية (بالمايك)\n' + lines.join('\n') +
         '\n\nمقاس منهم: ' + r.measured + '/9' +
         (r.minGap ? '\nأقرب زوج: ' + r.minGap.pair + ' = ' + r.minGap.semitones + ' نصف تون' : '') +
-        '\nالمطلوب ≥ 2 → ' + (r.pass ? 'نجح' : (r.measured < 9 ? 'مش مقاس كفاية' : 'فشل'));
-      window.__lastTts = r;
-    }).catch(function(e){ $('out').textContent = 'خطأ: ' + e.message; });
+        '\nالمطلوب ≥ 2 → ' + (r.pass ? 'نجح' : (r.measured < 9 ? 'مش مقاس كفاية' : 'فشل')));
+    }).catch(function(e){ setOut('خطأ: ' + e.message); });
   });
 
   $('tRec').addEventListener('click', function(){
-    var i = 0;
-    var rows = [];
+    tapped = true; renderStatus();
+    if(!(HV.recognition.supported)) { setOut('المتصفح مابيدعمش SpeechRecognition.'); return; }
+    var i = 0, rows = [];
     function step(){
       if(i >= HV.sentences.length){
         var pass = rows.filter(function(r){ return r.pass; }).length;
-        $('out').textContent = 'نتيجة التعرّف على ' + rows.length + ' جمل\n' +
+        window.__lastRec = { rows: rows, pass: pass, n: rows.length,
+                             accuracy: Math.round(100*pass/rows.length) };
+        setOut('نتيجة التعرّف على ' + rows.length + ' جمل\n' +
           rows.map(function(r,k){
             return (k+1) + '. ' + r.expected + '\n   سمع: ' + (r.heard||'—') +
-              '\n   تشابه ' + r.sim + ' · ' + (r.pass?'✓':'✗') + ' · STT ' + (r.sttMs==null?'—':r.sttMs) + ' مللي';
-          }).join('\n') +
-          '\n\nنسبة النجاح: ' + pass + '/' + rows.length + ' = ' + Math.round(100*pass/rows.length) + '%';
-        window.__lastRec = {rows:rows, pass:pass, n:rows.length};
+              '\n   تشابه ' + r.sim + ' · ' + (r.pass?'✓':'✗') + ' · ' + (r.sttMs==null?'—':r.sttMs) + ' مللي';
+          }).join('\n') + '\n\nنسبة النجاح: ' + pass + '/' + rows.length + ' = ' + Math.round(100*pass/rows.length) + '%');
         return;
       }
-      $('out').textContent = 'الجملة ' + (i+1) + ' من ' + HV.sentences.length + ':\n«' + HV.sentences[i] + '»\n\nاتكلم دلوقتي…';
+      setOut('الجملة ' + (i+1) + ' من ' + HV.sentences.length + ':\n«' + HV.sentences[i] + '»\n\nاتكلم دلوقتي…');
       HV.selfTest.recognizeOne(HV.sentences[i]).then(function(r){
-        rows.push(r);
-        i++;
-        setTimeout(step, 400);
+        rows.push(r); i++; setTimeout(step, 400);
       }).catch(function(e){
         rows.push({expected:HV.sentences[i], heard:'', sim:0, pass:false, sttMs:null, error:e.message});
         i++; setTimeout(step, 200);
       });
     }
-    $('panel').open = true;
     step();
   });
 
-  $('tAll').addEventListener('click', function(){
-    var a = HV.selfTest.analysisLatency(150);
-    $('out').textContent = '١/٣ تحليل الصوت…';
-    HV.selfTest.voiceLadder().then(function(l){
-      $('out').textContent = '٢/٣ الأصوات…';
-      window.__lastLadder = l;
-      return HV.selfTest.voiceLatency();
-    }).then(function(v){
-      window.__lastVoice = v;
-      show({ analysis: a, ladder: { minGap: window.__lastLadder.minGap, pass: window.__lastLadder.pass, rows: window.__lastLadder.rows }, voice: v });
-    }).catch(function(e){ $('out').textContent = 'خطأ: ' + e.message; });
-  });
-
   $('tCopy').addEventListener('click', function(){
-    var payload = {
-      env: HV.env(),
-      analysis: window.__lastAnalysis || null,
-      ladder: window.__lastLadder || null,
-      spokenF0: window.__lastTts || null,
-      voice: window.__lastVoice || null,
-      recognize: window.__lastRec || null,
-      metrics: HV.selfTest.summarize()
-    };
-    var txt = JSON.stringify(payload, null, 1);
-    show(payload);
+    var p = payload();
+    var txt = JSON.stringify(p, null, 1);
+    setOut(p.summaryAr + '\n\n────────\nJSON:\n' + txt);
     if(navigator.clipboard) navigator.clipboard.writeText(txt).catch(function(){});
   });
 
   $('tReset').addEventListener('click', function(){
     HV.metrics.reset();
-    window.__lastAnalysis = window.__lastLadder = window.__lastVoice = window.__lastRec = null;
-    $('out').textContent = 'اتصفّر.';
+    window.__lastAnalysis = window.__lastLadder = window.__lastVoice = window.__lastTts = window.__lastRec = null;
+    setOut('اتصفّر. لسه مفيش قياس.');
   });
 
   /* ── تشغيل ── */
-  chips();
   cards();
   HV.setRole(sel);
   HV.refreshVoices();
-  setTimeout(function(){ chips(); }, 700);
+  renderStatus();
+  setTimeout(function(){ HV.refreshVoices(); renderStatus(); }, 800);
 
-  window.__hv = HV;   // للقياس من بره (اختبار آلي)
+  window.__hv = HV;
+  window.__payload = payload;
 })();
 </script>
 </body>
