@@ -606,8 +606,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     el.type = 'button';
     el.className = 'bot-label s-' + role.runtime_status.toLowerCase();
     const metric = role.performance_metrics;
+    /* no metric means no line at all — an empty state was printing "مفيش بيانات" on seven labels */
     el.innerHTML = '<b>' + role.role_ar + '</b><i>' + role.role_en + '</i>'
-      + '<s>' + (metric ? '<span dir="ltr">' + metric.value + '</span>' : 'مفيش بيانات') + '</s>';
+      + (metric && metric.value ? '<s><span dir="ltr">' + metric.value + '</span></s>' : '');
     el.addEventListener('click', (e) => { e.stopPropagation(); onPick(role.agent_id); });
     labelLayer.appendChild(el);
 
