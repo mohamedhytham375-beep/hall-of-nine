@@ -252,6 +252,35 @@
   /* ══════════════════════════════════════════════════════════════
      6) تحليل التردد الأساسي (autocorrelation + استيفاء قطع مكافئ)
      ══════════════════════════════════════════════════════════════ */
+  // YIN — أدق من ACF على الكلام الحقيقي (بيتجنّب أخطاء الأوكتاف)
+  function yinF0(data, sr, minHz, maxHz, thresh) {
+    minHz = minHz || 70; maxHz = maxHz || 520; thresh = thresh || 0.20;
+    var n = data.length, i, lag;
+    var mean = 0;
+    for (i = 0; i < n; i++) mean += data[i];
+    mean /= n;
+    var x = new Float32Array(n);
+    for (i = 0; i < n; i++) x[i] = data[i] - mean;
+    var minLag = Math.max(2, Math.floor(sr / maxHz));
+    var maxLag = Math.min(n - 2, Math.floor(sr / minHz));
+    if (maxLag <= minLag + 2) return null;
+    var d = new Float32Array(maxLag + 2);
+    for (lag = 1; lag <= maxLag + 1; lag++) {
+      var sum = 0;
+      for (i = 0; i < n - lag; i++) { var t = x[i] - x[i + lag]; sum += t * t; }
+      d[lag] = sum;
+    }
+    var cm = new Float32Array(maxLag + 2), run = 0;
+    for (lag = 1; lag <= maxLag + 1; lag++) {
+      run += d[lag];
+      cm[lag] = run > 0 ? d[lag] * lag / run : 1;
+    }
+    var best = -1, bestV = 2;
+    for (lag = minLag; lag <= maxLag; lag++) { if (cm[lag] < bestV) { bestV = cm[lag]; best = lag; } }
+    if (best < 0 || bestV > 0.45) return null;
+    return sr / best;
+  }
+
   function acfF0(data, sr, minHz, maxHz) {
     minHz = minHz || 70; maxHz = maxHz || 500;
     var n = data.length;
@@ -343,7 +372,7 @@
       var rms = Math.sqrt(sum / n);
 
       var f0 = null;
-      if (rms > presence.noiseFloor * 2.5) f0 = acfF0(buf, presence.ctx.sampleRate, 70, 500);
+      if (rms > presence.noiseFloor * 2.5) f0 = yinF0(buf, presence.ctx.sampleRate, 70, 520);
 
       var dt = now() - presence.last.t;
       var prevRms = presence.last.rms;
@@ -767,7 +796,7 @@
           var seg = data.subarray(i, i + win), e = 0;
           for (var k = 0; k < seg.length; k++) e += seg[k] * seg[k];
           if (Math.sqrt(e / seg.length) < 0.02) continue;
-          var f = acfF0(seg, sr, 70, 500);
+          var f = yinF0(seg, sr, 70, 520);
           if (f) out.push(f);
         }
         try { ctx.close(); } catch (e) {}
@@ -971,7 +1000,7 @@
         var s = 0, k;
         for (k = 0; k < buf.length; k++) s += buf[k] * buf[k];
         var rms = Math.sqrt(s / buf.length);
-        var f0 = rms > 0.01 ? acfF0(buf, sr, 70, 500) : null;
+        var f0 = rms > 0.01 ? yinF0(buf, sr, 70, 520) : null;
         costs.push(now() - t0);
         void f0;
       }
@@ -1130,6 +1159,7 @@
     audioFiles: audioFiles,
     renderVoicePrint: renderVoicePrint,
     acfF0: acfF0,
+    yinF0: yinF0,
     levSim: levSim,
     normAr: normAr,
     semitones: semitones,
