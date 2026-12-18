@@ -1427,6 +1427,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const SAFE = selH + hintH + labH + 24;
         const usable = Math.max(140, VH - SAFE);
         const bb = new THREE.Box3().setFromObject(sel.group);
+        /* the feet stand on the disc, not above it: measured every frame from the world box */
+        const footGap = bb.min.y - 0.105;
+        if (Math.abs(footGap) > 0.004) { sel.group.position.y -= footGap; sel.group.updateMatrixWorld(true); bb.setFromObject(sel.group); }
         const headTop = bb.max.y;
         const labY = -0.42;
         const extent = Math.max(0.9, headTop - labY);
