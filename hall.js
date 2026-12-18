@@ -719,8 +719,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   layout.orchestrator = [0, 0.9];
   COL_L.forEach((k, i) => { layout[k] = [-3.30, -1.0 - i * 2.6]; });
   COL_R.forEach((k, i) => { layout[k] = [3.30, -2.3 - i * 2.6]; });   // staggered: no shoulder-to-shoulder
-  if (MOBILE_MODE) {
-    /* one character fills the phone; the rest stand 4 m apart, reached by a swipe */
+  if (true) {
+    /* one character fills the frame; the rest stand 4 m apart, reached by the selector */
     SLOT.forEach((k, i) => { layout[k] = [(i - 4) * 4.0, 0]; });
     window.__mobIdx = 0;
     window.__mobKeys = SLOT.slice();
@@ -1111,6 +1111,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   let yaw = 0, pitch = 0.06, targetYaw = 0, targetPitch = 0.06;
   let dist = 8.4, targetDist = 8.4, userZoomed = false;
   const CAMFACE = new URLSearchParams(location.search).get('cam') === 'face';
+  const FOCUS_MODE = !window.__duo && !CAMFACE;   // one character, the selector picks it
   /* fit the whole hall: the distance that keeps every character inside the
      vertical and horizontal field of view, with a 8% margin. */
   const hallExtent = (() => {
@@ -1401,14 +1402,17 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
     dist += (targetDist - dist) * 0.1;
-    if (MOBILE_MODE) {
+    if (FOCUS_MODE) {
       const sel = (window.__robotGroups || [])[window.__mobIdx || 0];
       if (sel) {
+        const bb = new THREE.Box3().setFromObject(sel.group);
+        const hh2 = Math.max(0.6, bb.max.y - bb.min.y);
+        const d = hh2 * 1.95;                        // the body takes >= 55% of the frame height
         const tp = new THREE.Vector3();
         sel.group.getWorldPosition(tp);
-        tp.y += 1.10;
-        const want = new THREE.Vector3(tp.x, tp.y + 0.18, tp.z + 3.55);
-        camera.position.lerp(want, 0.10);            // smooth, not a cut
+        tp.y += hh2 * 0.52;
+        const want = new THREE.Vector3(tp.x, tp.y + hh2 * 0.04, tp.z + d);
+        camera.position.lerp(want, 0.12);            // smooth, not a cut
         camera.lookAt(tp.x, tp.y, tp.z);
       }
     } else if (CAMFACE) {
@@ -1429,7 +1433,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const w = container.clientWidth, h = container.clientHeight;
     const placed = [];
     for (const m of marks) {
-      if (MOBILE_MODE && m.key !== (window.__mobKeys || [])[window.__mobIdx || 0]) { m.el.style.display = 'none'; continue; }
+      const selKey = ((window.__robotGroups || [])[window.__mobIdx || 0] || {}).key;
+      if (FOCUS_MODE && m.key !== selKey) { m.el.style.display = 'none'; continue; }
       v.copy(m.pos).project(camera);
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const show = v.z < 1 && x > -70 && x < w + 70;
