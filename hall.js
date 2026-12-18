@@ -701,14 +701,16 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   /* ---------- التوزيع ---------- */
   /* one readable arc: every character gets its own screen column, the leader
      sits centre and forward, the wings fall back along a gentle curve. */
+  /* two rows instead of one long line: at a row of nine the eye is 3 px wide and
+     no shader fixes that. Five in front, four behind, camera close enough to read faces. */
   const ARC_STEP = 2.15, ARC_R = 26;
   const SLOT = ['media', 'analytics', 'security', 'researcher', 'orchestrator',
                 'innovator', 'developer', 'support', 'learning'];
   const layout = {};
-  SLOT.forEach((k, i) => {
-    const x = (i - 4) * ARC_STEP;
-    layout[k] = [x, k === 'orchestrator' ? 0.6 : -Math.pow(Math.abs(x), 2) / ARC_R];
-  });
+  const FRONT_ROW = ['media', 'security', 'orchestrator', 'developer', 'learning'];
+  const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
+  FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
+  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP, -3.0]; });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
     security: 1.16, analytics: 1.0, learning: 0.97, support: 0.84, orchestrator: 1.34
@@ -993,9 +995,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     if (key === 'support') g.rotation.y = -0.12;
     scene.add(g);
 
+    /* the same medium for all nine: what differs is size and place, not the material */
+    const holoMat = makeHologram(g, '#123a55');
     if (key === 'orchestrator') {
-      /* hologram body: the flat look becomes the medium */
-      const holoMat = makeHologram(g, '#123a55');
       /* raymarch is behind ?ray=1: measured ~1 FPS at 8 steps under software GL,
          so particles stay the default until it is proven on a real GPU. */
       if (new URLSearchParams(location.search).get('ray')) {
@@ -1085,6 +1087,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   /* ---------- كاميرا ---------- */
   let yaw = 0, pitch = 0.06, targetYaw = 0, targetPitch = 0.06;
   let dist = 8.4, targetDist = 8.4, userZoomed = false;
+  const CAMFACE = new URLSearchParams(location.search).get('cam') === 'face';
   /* fit the whole hall: the distance that keeps every character inside the
      vertical and horizontal field of view, with a 8% margin. */
   const hallExtent = (() => {
@@ -1098,7 +1101,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
-    return Math.max(hallExtent.halfW / halfH, 1.05 / halfV) * 1.06;   // width fit, 2.1 m of height
+    return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * 1.34;   // width fit, 2.6 m of height
   };
 
   const composer = new EffectComposer(renderer);
@@ -1265,6 +1268,20 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       U.uAxis.value = 4 + 4 * (0.5 + 0.5 * Math.sin(tSec * 0.53));            // 4-8 degrees
       window.__mouthState = { L: +L.toFixed(3), uOpen: +U.uOpen.value.toFixed(3), freq: +freq.toFixed(2),
         asym: +U.uAsym.value.toFixed(3), axis: +U.uAxis.value.toFixed(2), ph: window.__laughPh };
+      /* the second channel: the mouth alone does not read at this distance */
+      const gg = (window.__robotGroups || []).find((r) => r.key === 'orchestrator');
+      if (gg) {
+        const ph2 = tSec * 2 * Math.PI * 1.7;
+        gg.group.rotation.x = -0.105 * L;                                  // chest / shoulder lift
+        gg.group.rotation.y = 0.035 * L * Math.sin(ph2);                   // head shake
+        gg.group.position.y = 0.35 + 0.010 * L * Math.sin(ph2 * 0.5);      // bounce
+        const hm = gg.group.userData.holo;
+        const kp = 1 + 0.90 * L * (0.5 + 0.5 * Math.sin(tSec * 12.0));     // body light pulse
+        if (hm) hm.uniforms.uColor.value.setRGB(0.0706 * kp, 0.2275 * kp, 0.3333 * kp);
+        window.__laughMotion = { liftDeg: +(0.105 * L * 180 / Math.PI).toFixed(1),
+          shakeDeg: +(0.035 * L * 180 / Math.PI).toFixed(1), shakeHz: 1.7,
+          bobM: +(0.010 * L).toFixed(3), lightGain: +kp.toFixed(2) };
+      }
     }
     if (window.__eyes && window.__pad && window.__pad.orchestrator) {
       const b = window.__pad.orchestrator;
@@ -1335,8 +1352,14 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
     dist += (targetDist - dist) * 0.1;
-    camera.position.set(Math.sin(yaw) * dist, 1.65 + pitch * 3.0, Math.cos(yaw) * dist);
-    camera.lookAt(0, 1.25, -0.4);
+    if (CAMFACE) {
+      /* a real close camera, honoured inside the loop so it does not snap back */
+      camera.position.set(0, 2.80, 1.30);
+      camera.lookAt(0, 2.76, 0);
+    } else {
+      camera.position.set(Math.sin(yaw) * dist, 1.65 + pitch * 3.0, Math.cos(yaw) * dist);
+      camera.lookAt(0, 1.30, -0.6);
+    }
 
     const w = container.clientWidth, h = container.clientHeight;
     const placed = [];
