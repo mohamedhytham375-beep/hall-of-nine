@@ -1296,7 +1296,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       U.uTime.value = tSec;
       U.uAsym.value = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(tSec * 0.70));      // 6-10%
       U.uAxis.value = 4 + 4 * (0.5 + 0.5 * Math.sin(tSec * 0.53));            // 4-8 degrees
-      window.__mouthState = { L: +L.toFixed(3), uOpen: +U.uOpen.value.toFixed(3), freq: +freq.toFixed(2),
+      window.__mouthState = { L: +L.toFixed(3), uOpen: +U.uOpen.value.toFixed(3), vOpen: +voice.toFixed(3), freq: +freq.toFixed(2),
         asym: +U.uAsym.value.toFixed(3), axis: +U.uAxis.value.toFixed(2), ph: window.__laughPh };
       /* the second channel: the mouth alone does not read at this distance */
       const gg = (window.__robotGroups || []).find((r) => r.key === 'orchestrator');
