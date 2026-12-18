@@ -38,7 +38,7 @@ recordOpen();
 const data = await (await fetch('./robots.json')).json();
 window.__hall = mountHall({ container: document.getElementById('c'), labelLayer: document.getElementById('l'),
                             robots: data.robots, onPick(agentId){ recordTouch(agentId); if (window.__press) window.__press(String(agentId).split('.')[1]); } });
-try { window.__motion = attachMotion(); } catch (e) { console.warn('motion-kit', e); }
+try { window.__motion = attachMotion({ techniques: { roll: true, float: true, beat: true } }); } catch (e) { console.warn('motion-kit', e); }
 
 /* ---- the card: phase ring + the strongest link born from this visitor's behaviour ---- */
 function drawCard() {
