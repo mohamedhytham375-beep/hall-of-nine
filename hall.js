@@ -443,7 +443,7 @@ void main(){
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
   float w = (0.036 + 0.020 * uOpen) * asym;            // the corners retract, always narrower than the eye
-  float h = 0.0035 + 0.042 * uOpen;                    // the lips separate
+  float h = 0.0045 + 0.055 * uOpen;                    // the lips separate (>= 6 px at this framing)
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
   float rim  = smoothstep(1.10, 1.00, d) - smoothstep(0.99, 0.88, d);   // lit from the edge that stayed
@@ -1104,7 +1104,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     labelLayer.appendChild(el);
 
     const topY = (g.userData && g.userData.topY) ? g.userData.topY : 1.42 * sc;
-    marks.push({ el, pos: new THREE.Vector3(pos[0], 0.02, pos[1]), key, foot: true });
+    marks.push({ el, pos: new THREE.Vector3(pos[0], -0.42, pos[1]), key, foot: true });   // below the base, clear of the ring
   });
 
   /* ---------- كاميرا ---------- */
