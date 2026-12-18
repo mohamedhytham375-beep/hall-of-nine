@@ -25,6 +25,7 @@ html,body{margin:0;height:100%;height:100dvh;background:#05060f;overflow:hidden;
 <div id="gate"><button id="enter">ادخل القاعة</button></div>
 <div id="grain"></div>
 <div id="hint"></div>
+<script src="lipsync.js?v=1.0.2"></script>
 <script type="module">
 import { mountHall } from './hall.js';
 import { attachMotion } from './motion-kit.js';
@@ -37,8 +38,33 @@ recordOpen();
 
 const data = await (await fetch('./robots.json')).json();
 window.__hall = mountHall({ container: document.getElementById('c'), labelLayer: document.getElementById('l'),
-                            robots: data.robots, onPick(agentId){ recordTouch(agentId); if (window.__press) window.__press(String(agentId).split('.')[1]); } });
+                            robots: data.robots, onPick(agentId){ recordTouch(agentId); const k=String(agentId).split('.')[1]; if (window.__press) window.__press(k); if (window.__playVoice) window.__playVoice(k); } });
 try { window.__motion = attachMotion({ techniques: { roll: true, float: true, beat: true } }); } catch (e) { console.warn('motion-kit', e); }
+/* ---- lipsync: the voice drives uOpen, delayed 20 ms so the mouth never leads the sound ---- */
+window.__voiceOpen = 0; window.__voiceDelayMs = 20;
+window.__playVoice = async function (key) {
+  const LS = window.HallLipsync; if (!LS) return null;
+  try {
+    const buf = await (await fetch('./audio/' + key + '.mp3')).arrayBuffer();
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await ac.decodeAudioData(buf.slice(0));
+    const an = await LS.analyze(ab, {});
+    const src = ac.createBufferSource(); src.buffer = ab; src.connect(ac.destination);
+    const t0 = ac.currentTime + 0.05; src.start(t0);
+    const t0p = performance.now() + 50;
+    let done = false; src.onended = () => { done = true; window.__voiceOpen = 0; };
+    (function tick() {
+      if (done) return;
+      const el = performance.now() - t0p - window.__voiceDelayMs;
+      let o = 0;
+      for (let i = 0; i < an.track.length; i++) { if (an.track[i].t <= el) o = an.track[i].open; else break; }
+      window.__voiceOpen = o;
+      requestAnimationFrame(tick);
+    })();
+    window.__lastVoice = { role: key, frames: an.track.length, durationMs: an.durationMs };
+    return an;
+  } catch (e) { console.warn('lipsync', e); return null; }
+};
 
 /* ---- the card: phase ring + the strongest link born from this visitor's behaviour ---- */
 function drawCard() {
