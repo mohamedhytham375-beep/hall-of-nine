@@ -1395,7 +1395,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const ph = i * 0.83;
       if (r.key !== 'orchestrator') {
         /* big enough to read on a phone: 0.06 m of bob plus a 2.4 degree weight shift */
-        r.group.position.y = 0.1 + 0.160 * Math.sin(tSec * rate + ph);
+        r.group.position.y = 0.1 + 0.045 * Math.sin(tSec * rate + ph);   // the feet stay on the base
         r.group.rotation.z = 0.042 * Math.sin(tSec * rate * 0.8 + ph * 1.3);
         r.group.rotation.y = (r.key === 'security' ? 0.12 : r.key === 'support' ? -0.12 : 0)
                            + 0.055 * Math.sin(tSec * rate * 0.47 + ph * 1.7);
@@ -1476,13 +1476,14 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           const depth = d + R;
           const halfWworld = depth * halfV2 * aspect2 * 0.90;
           const X = Math.max(0.55, halfWworld - 0.85);
+          const perRow = Math.ceil(others.length / 2);
           others.forEach((x, i2) => {
-            const t = (i2 + 0.5) / others.length;                    // 0..1 across the hall
-            const side = t < 0.5 ? -1 : 1;
-            const u = t < 0.5 ? (0.5 - t) / 0.5 : (t - 0.5) / 0.5;   // 0 at the middle, 1 at the wings
-            const nx = gp.x + side * (0.32 * X + 0.68 * X * u) * (i2 % 2 ? 0.94 : 1.0);   // the hero keeps a clear gap
-            const nz = gp.z - R * (1 + 0.17 * i2);                   // each one a step further back
-            placeAt(x.key, nx, nz);
+            const row = i2 % 2, col = Math.floor(i2 / 2);            // two rows: the back one smaller
+            const rr = R * (1 + 0.85 * row);
+            const halfRow = (d + rr) * halfV2 * aspect2 * 0.90;
+            const XR = Math.max(0.4, halfRow - 0.62);
+            const nx = gp.x + (-XR + 2 * XR * ((col + 0.5) / perRow));
+            placeAt(x.key, nx, gp.z - rr);
           });
           for (const x of others) {
             const bb2 = new THREE.Box3().setFromObject(x.group);
