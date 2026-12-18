@@ -712,14 +712,19 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const HIDDEN_ON_MOBILE = ['analytics', 'researcher', 'innovator', 'support'];
   const FRONT_ROW = ['media', 'security', 'orchestrator', 'developer', 'learning'];
   const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
-  FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
+  /* two columns walking into depth: a procession, not a wide row.
+     A wide row needs ~40 m of camera; two columns need ~10 and the body reads. */
+  const COL_L = ['security', 'analytics', 'learning', 'support'];
+  const COL_R = ['media', 'developer', 'innovator', 'researcher'];
+  layout.orchestrator = [0, 0.9];
+  COL_L.forEach((k, i) => { layout[k] = [-2.45, -1.2 - i * 2.4]; });
+  COL_R.forEach((k, i) => { layout[k] = [2.45, -1.2 - i * 2.4]; });
   if (MOBILE_MODE) {
     /* one character fills the phone; the rest stand 4 m apart, reached by a swipe */
     SLOT.forEach((k, i) => { layout[k] = [(i - 4) * 4.0, 0]; });
     window.__mobIdx = 0;
     window.__mobKeys = SLOT.slice();
   }
-  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -2.6]; });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
     security: 1.16, analytics: 1.0, learning: 0.97, support: 0.84, orchestrator: 1.34
@@ -1119,7 +1124,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
-    return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * (MOBILE_MODE ? 1.05 : 1.34);
+    if (MOBILE_MODE) return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * 1.05;
+    return 11.4;                                 // the measured procession distance
   };
 
   const composer = new EffectComposer(renderer);
