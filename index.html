@@ -36,7 +36,7 @@ recordOpen();
 
 const data = await (await fetch('./robots.json')).json();
 window.__hall = mountHall({ container: document.getElementById('c'), labelLayer: document.getElementById('l'),
-                            robots: data.robots, onPick(agentId){ recordTouch(agentId); if (window.__press) window.__press(agentId.split('.').pop ? agentId.split('.').pop() : agentId); } });
+                            robots: data.robots, onPick(agentId){ recordTouch(agentId); if (window.__press) window.__press(String(agentId).split('.')[1]); } });
 
 /* ---- the card: phase ring + the strongest link born from this visitor's behaviour ---- */
 function drawCard() {
