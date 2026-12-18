@@ -431,14 +431,30 @@ function makeRaymarch(color, steps) {
 
 
 /* ---------- the reference robot: boxy torso, shoulder caps, visor, two eyes ---------- */
-function mouthGeometry(curveY, width) {
-  const pts = [], N = 12;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, x = (t - 0.5) * width, y = curveY * Math.pow((t - 0.5) * 2, 2);
-    pts.push(new THREE.Vector3(x, y, 0));
-  }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.0130, 8, false);
-}
+const MOUTH_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const MOUTH_FRAG = `
+precision highp float;
+uniform float uOpen, uTime, uAsym, uAxis;
+uniform vec3 uColor;
+varying vec2 vUv;
+void main(){
+  vec2 p = (vUv - 0.5) * vec2(0.34, 0.13);            // metres on the face
+  float a = radians(uAxis);                            // axis offset, degrees
+  p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+  float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
+  float w = (0.072 + 0.062 * uOpen) * asym;            // the corners retract
+  float h = 0.0035 + 0.040 * uOpen;                    // the lips separate, wide not round
+  float d = length(vec2(p.x / w, p.y / h));
+  float hole = smoothstep(1.0, 0.90, d);               // the opening
+  float rim  = smoothstep(1.10, 1.00, d) - smoothstep(0.99, 0.88, d);   // lit from the edge that stayed
+  float corners = 0.45 + 0.55 * smoothstep(0.15, 1.0, abs(p.x) / max(w, 0.001));  // the corners carry the read
+  float breathe = 0.90 + 0.10 * sin(uTime * 31.0);
+  vec3 rimCol = uColor * (0.35 + 1.45 * rim) * corners * breathe;
+  vec3 holeCol = vec3(0.012, 0.022, 0.035);
+  float alpha = max(rim * 0.98, hole * 0.88);
+  vec3 col = mix(holeCol, rimCol, clamp(rim * 1.6, 0.0, 1.0));
+  gl_FragColor = vec4(col, alpha);
+}`;
 
 function buildRefRobot(role, cfg) {
   const G = new THREE.Group();
@@ -492,10 +508,14 @@ function buildRefRobot(role, cfg) {
     pupil.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.220 * K); pupil.userData.isFace = true; G.add(pupil);
     eyes.push({ eye, socket: rim, side: sg, baseX: sg * 0.12 * K, baseY: (headY + 0.02) * K });
   });
-  /* mouth: a light slit, not a cartoon mouth. Curvature from P, width from A. */
-  const mouthMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e6f7ff'), transparent: true,
-    opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const mouth = new THREE.Mesh(new THREE.BufferGeometry(), mouthMat);
+  /* mouth: not a drawn line. An opening that retracts and separates, its rim lit from the
+     points that did not move. One buffer (uOpen) opens it; everything else is derived. */
+  const mouthMat = new THREE.ShaderMaterial({
+    uniforms: { uOpen: { value: 0 }, uTime: { value: 0 }, uAsym: { value: 0.08 },
+                uAxis: { value: 6 }, uColor: { value: new THREE.Color('#dff2ff') } },
+    vertexShader: MOUTH_VERT, fragmentShader: MOUTH_FRAG,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.13), mouthMat);
   mouth.position.set(0, (headY - 0.145) * K, 0.224 * K);
   mouth.userData.isFace = true; G.add(mouth);
   G.userData.mouth = mouth;
@@ -1087,6 +1107,17 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const v = new THREE.Vector3();
   let raf = 0;
   let tSec = 0;
+  /* the laugh pulse: 4 -> 7 Hz, accelerating, phase accumulated so the rate can change smoothly.
+     Exposed so the pulse can be measured at a realistic frame rate. */
+  function laughPulse(tNow, dt) {
+    if (window.__laughT0 === undefined) { window.__laughT0 = tNow; window.__laughPh = 0; }
+    const frac = Math.min(1, ((tNow - window.__laughT0) % 2.5) / 2.5);
+    const freq = 4 + 3 * frac;
+    window.__laughPh += 2 * Math.PI * freq * Math.max(0, Math.min(0.1, dt));
+    return { freq, ph: window.__laughPh, pulse: 0.55 + 0.45 * Math.sin(window.__laughPh) };
+  }
+  window.__laughStep = laughPulse;
+
   let lastFrameMs = performance.now();
   function frame() {
     raf = requestAnimationFrame(frame);
@@ -1165,15 +1196,21 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     if (window.__mouth && window.__pad && window.__pad.orchestrator) {
       const b = window.__pad.orchestrator;
       b.tick(Date.now());
-      const P2 = b.P, A2 = (b.A + 1) / 2;
-      const width = 0.18 * (0.70 + 0.30 * A2);
-      const curveY = 0.030 * P2;
-      const key = P2.toFixed(2) + '|' + A2.toFixed(2);
-      if (window.__mouthKey !== key) {
-        window.__mouthKey = key;
-        window.__mouth.geometry.dispose();
-        window.__mouth.geometry = mouthGeometry(curveY, width);
-      }
+      const U = window.__mouth.material.uniforms;
+      /* one buffer: L. Everything about the laugh is derived from it. */
+      const Pn = (b.P + 1) / 2;
+      const L = window.__laughForce !== undefined ? window.__laughForce
+              : Math.max(0, Math.min(1, (Pn - 0.30) / 0.55));
+      window.__laugh = L;
+      const lp = laughPulse(tSec, rawDt);
+      const freq = lp.freq, pulse = lp.pulse;
+      window.__mouthFreq = freq;
+      U.uOpen.value = L * pulse;
+      U.uTime.value = tSec;
+      U.uAsym.value = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(tSec * 0.70));      // 6-10%
+      U.uAxis.value = 4 + 4 * (0.5 + 0.5 * Math.sin(tSec * 0.53));            // 4-8 degrees
+      window.__mouthState = { L: +L.toFixed(3), uOpen: +U.uOpen.value.toFixed(3), freq: +freq.toFixed(2),
+        asym: +U.uAsym.value.toFixed(3), axis: +U.uAxis.value.toFixed(2), ph: window.__laughPh };
     }
     if (window.__eyes && window.__pad && window.__pad.orchestrator) {
       const b = window.__pad.orchestrator;
@@ -1188,8 +1225,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const ph = (tSec % blinkPeriod) / blinkPeriod;
       const blink = ph < 0.06 ? Math.max(0.08, 1 - Math.abs(ph - 0.03) / 0.03) : 1;
       window.__eyes.forEach((e) => {
-        e.eye.scale.y = open * blink;
-        e.socket.scale.y = open * blink;
+        const lid = 1 - 0.35 * (window.__laugh || 0);      // 30-40% lid closure at full laugh
+        e.eye.scale.y = open * blink * lid;
+        e.socket.scale.y = open * blink * lid;
         e.eye.rotation.z = tilt; e.socket.rotation.z = tilt;
         e.eye.position.y = e.baseY - Math.abs(tilt) * 0.03;
         e.socket.position.y = e.eye.position.y;
