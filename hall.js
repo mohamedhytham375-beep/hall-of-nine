@@ -442,7 +442,7 @@ void main(){
   float a = radians(uAxis);                            // axis offset, degrees
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
-  float w = 0.150 * asym;                              // fixed width, wide enough to read at this framing
+  float w = 0.095 * asym;                              // fixed width, wide enough to read at this framing
   float h = 0.008 + 0.052 * uOpen;                     // the opening grows vertically
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
@@ -1412,7 +1412,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const selH = selEl ? selEl.offsetHeight : 0;
         const mk = marks.find((m) => m.key === sel.key);
         const labH = mk ? (mk.el.offsetHeight || 34) : 34;
-        const SAFE = selH + labH + 24;
+        const h2 = document.getElementById('hint2');
+        if (h2) h2.style.bottom = (selH + 14) + 'px';
+        const hintH = h2 ? h2.offsetHeight : 0;
+        const SAFE = selH + hintH + labH + 24;
         const usable = Math.max(140, VH - SAFE);
         const bb = new THREE.Box3().setFromObject(sel.group);
         const headTop = bb.max.y;
