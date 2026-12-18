@@ -1467,6 +1467,15 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           if (o.userData.stageDim) o.visible = false;
         }
         window.__heroX = (bb.min.x + bb.max.x) / 2; window.__heroZ = (bb.min.z + bb.max.z) / 2;   // the body's own centre
+        /* the hero hides what is behind it: its own materials go opaque and write depth,
+           so nothing from the back row can show through the chest */
+        sel.group.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          const m = o.material;
+          if (m.userData.__solid) return;
+          m.userData.__solid = true;
+          m.transparent = false; m.opacity = 1; m.depthWrite = true; m.needsUpdate = true;
+        });
         const want = new THREE.Vector3(gp.x, cy + Math.sin(elev) * d, gp.z + Math.cos(elev) * d);
         camera.position.lerp(want, 0.22);            // smooth, not a cut
         camera.lookAt(gp.x, cy, gp.z);
