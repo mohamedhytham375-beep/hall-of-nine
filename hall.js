@@ -1485,7 +1485,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             const rr = R * (1 + 0.85 * row);
             const halfRow = (d + rr) * halfV2 * aspect2 * 0.90;
             const XR = Math.max(0.4, halfRow - 0.62);
-            const nx = gp.x + (-XR + 2 * XR * ((col + 0.5) / perRow));
+            const side = col % 2 ? 1 : -1;                            // pairs, wings only: the hero's silhouette stays clear
+            const u = perRow > 2 ? Math.floor(col / 2) / (perRow / 2 - 1) : 1;
+            const nx = gp.x + side * (0.45 + 0.55 * u) * XR;
             placeAt(x.key, nx, gp.z - rr);
           });
           for (const x of others) {
