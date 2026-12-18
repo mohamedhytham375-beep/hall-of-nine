@@ -13,8 +13,12 @@
 **السطر 28** هو `<script type="module">`. أضف فوقه سطر واحد:
 
 ```html
-<script src="voice.js?v=1.1.1"></script>
+<script src="voice.js?v=1.2.1"></script>
+<script src="lipsync.js?v=1.1.0"></script>
 ```
+
+التاني (`lipsync.js`) هو اللي بيحرّك الفم مع الصوت. لو مش محمّل، الكلام شغال والفم ساكت —
+مش بيبوظ حاجة، بس الفم ما بيتحركش.
 
 `voice.js` سكربت عادي (IIFE) بيسيب `window.HallVoice`. الـ`?v=1.1.1` مش تزيين:
 GitHub Pages بيcache الـjs عشر دقايق، ولو النسبة قديمة الصفحة بتشتغل بكود قديم من غير ما تبان.
