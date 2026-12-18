@@ -713,8 +713,14 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const FRONT_ROW = ['media', 'security', 'orchestrator', 'developer', 'learning'];
   const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
   FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
-  if (MOBILE_MODE) HIDDEN_ON_MOBILE.forEach((k) => { delete layout[k]; });   // five, close enough to read
-  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -3.7]; });
+  if (MOBILE_MODE) {
+    HIDDEN_ON_MOBILE.forEach((k) => { delete layout[k]; });
+    /* on a portrait phone the horizontal fit sets the distance, so the row is tight:
+       five characters in a 2.1 m wide cluster instead of an 8.6 m line */
+    Object.assign(layout, { media: [-0.42, 0.85], learning: [0.42, 0.85], security: [-0.42, -0.55],
+                            developer: [0.42, -0.55], orchestrator: [0, 0.15] });
+  }
+  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -2.6]; });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
     security: 1.16, analytics: 1.0, learning: 0.97, support: 0.84, orchestrator: 1.34
@@ -998,6 +1004,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
 
     const spec = Object.assign({}, ROBOT_SPECS[key] || ROBOT_SPECS.support);
     if (key === 'orchestrator' && sc) spec.scale = (spec.scale || 1) * sc;
+    if (MOBILE_MODE) spec.scale = (spec.scale || 1) * 1.15;   // a phone screen is small; the body has to fill it
     const g = buildRobot(spec);
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
     window.__eyesAll = window.__eyesAll || {};
@@ -1115,7 +1122,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
-    return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * 1.34;   // width fit, 2.6 m of height
+    return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * (MOBILE_MODE ? 1.05 : 1.34);
   };
 
   const composer = new EffectComposer(renderer);
@@ -1235,7 +1242,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const dx = window.__ptr.x - 0.5, dy = window.__ptr.y - 0.5;
         const dist = Math.hypot(dx, dy);
         /* yaw/pitch from the pointer offset, clamped like an eyeball's range */
-        const yaw = isFinite(dx) ? Math.max(-0.50, Math.min(0.50, dx * 2.2)) : 0;
+        const yaw = isFinite(dx) ? Math.max(-0.611, Math.min(0.611, dx * 2.2)) : 0;   // +-35 deg, linear in pointer distance
         const pitch = isFinite(dy) ? Math.max(-0.35, Math.min(0.35, -dy * 2.2)) : 0;
         window.__eyeState.yaw = +yaw.toFixed(3);
         window.__eyeState.pitch = +pitch.toFixed(3);
@@ -1301,7 +1308,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const b = window.__pad.orchestrator;
       b.tick(Date.now());
       const since = (Date.now() - (window.__lastFeed || 0)) / 1000;
-      const relax = Math.max(0, 1 - since / 2.5);          // expression settles in 2.5 s
+      const relax = Math.max(0, 1 - since / 3.0);          // expression is fully back at 3.0 s
       const Pbase = 0.05;
       const P = ((b.P - Pbase) * relax + Pbase + 1) / 2, A = (b.A + 1) / 2, Dd = b.D * relax;
       const open = 0.45 + 0.55 * P;                      // P -> eyelid opening
@@ -1369,7 +1376,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const ph = i * 0.83;
       if (r.key !== 'orchestrator') {
         /* big enough to read on a phone: 0.06 m of bob plus a 2.4 degree weight shift */
-        r.group.position.y = 0.1 + 0.060 * Math.sin(tSec * rate + ph);
+        r.group.position.y = 0.1 + 0.160 * Math.sin(tSec * rate + ph);
         r.group.rotation.z = 0.042 * Math.sin(tSec * rate * 0.8 + ph * 1.3);
         r.group.rotation.y = (r.key === 'security' ? 0.12 : r.key === 'support' ? -0.12 : 0)
                            + 0.055 * Math.sin(tSec * rate * 0.47 + ph * 1.7);
