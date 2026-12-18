@@ -214,7 +214,8 @@
         var o = openAt(tr, ms, driver.offsetMs);
         global.__voiceOpen = o;
         if (opts.onOpen) { try { opts.onOpen(o, ms); } catch (e) {} }
-        if (!driver.el.paused && !driver.el.ended) driver.raf = requestAnimationFrame(tick);
+        // setTimeout مش rAF: rAF بيتوقف لما التاب يبقى مش ظاهر، وده بيسيب الفم مقفول
+        if (!driver.el.paused && !driver.el.ended) driver.raf = setTimeout(tick, 16);
         else { global.__voiceOpen = 0; }
       };
       tick();
@@ -226,7 +227,7 @@
   }
 
   function stop() {
-    if (driver.raf) cancelAnimationFrame(driver.raf);
+    if (driver.raf) { clearTimeout(driver.raf); cancelAnimationFrame(driver.raf); }
     driver.raf = 0; driver.el = null; driver.track = null;
     global.__voiceOpen = 0;
   }
