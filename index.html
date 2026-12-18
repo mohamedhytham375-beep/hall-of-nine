@@ -24,7 +24,6 @@ html,body{margin:0;height:100%;height:100dvh;background:#05060f;overflow:hidden;
 <div id="c"></div><div id="l"></div>
 <div id="gate"><button id="enter">ادخل القاعة</button></div>
 <div id="grain"></div>
-<div id="hint">اضغط على اسم من التسعة</div>
 <div id="hint2" style="position:fixed;left:0;right:0;bottom:86px;text-align:center;font:500 13px/1.6 system-ui,sans-serif;color:#9fc6dd;opacity:.85;pointer-events:none;z-index:30;direction:rtl">اضغط على اسم من التسعة</div>
 <script src="voice.js?v=1.2.1"></script>
 <script src="lipsync.js?v=1.1.0"></script>
@@ -204,7 +203,7 @@ document.getElementById('enter').addEventListener('click', () => {
     window.__feed(k, 'approached', 1);
     setTimeout(() => window.__feed(k, 'greeted', 1), 420);
   }
-  document.getElementById('hint').textContent = 'S لتصدير الكارت';
+  /* the keyboard line is gone: the bar shows the nine names and the hint, nothing else */
 }, { once: true });
 
 addEventListener('keydown', (e) => { if (e.key === 's' || e.key === 'S') window.__exportCard(); });
