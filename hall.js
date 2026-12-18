@@ -431,6 +431,15 @@ function makeRaymarch(color, steps) {
 
 
 /* ---------- the reference robot: boxy torso, shoulder caps, visor, two eyes ---------- */
+function mouthGeometry(curveY, width) {
+  const pts = [], N = 12;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, x = (t - 0.5) * width, y = curveY * Math.pow((t - 0.5) * 2, 2);
+    pts.push(new THREE.Vector3(x, y, 0));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0055, 6, false);
+}
+
 function buildRefRobot(role, cfg) {
   const G = new THREE.Group();
   const K = 0.73;                              // spec sizes are for a 2.73 m stack; bring it to ~2.0 m
@@ -478,9 +487,16 @@ function buildRefRobot(role, cfg) {
     pupil.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.219 * K); pupil.userData.isFace = true; G.add(pupil);
     eyes.push({ eye, socket: rim, side: sg, baseY: (headY + 0.02) * K });
   });
+  /* mouth: a light slit, not a cartoon mouth. Curvature from P, width from A. */
+  const mouthMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#8fd8ff'), transparent: true,
+    opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mouth = new THREE.Mesh(new THREE.BufferGeometry(), mouthMat);
+  mouth.position.set(0, (headY - 0.10) * K, 0.213 * K);
+  mouth.userData.isFace = true; G.add(mouth);
+  G.userData.mouth = mouth;
   cyl(0.012, 0.22, trim, 0.13, headY + 0.31, 0);                   // antenna
   G.userData.eyes = eyes;
-  G.userData.topY = (headY + 0.42) * K;
+  G.userData.topY = (headY + 0.60) * K;
   G.userData.headR = 0.20 * K;
   return G;
 }
@@ -774,6 +790,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   };
 
   window.__feed = (key, type, weight) => {
+    window.__lastFeed = Date.now();
     const now = Date.now();
     cue(key);
     const d = hallPads.interact(key, type, weight === undefined ? 1 : weight, now);
@@ -832,6 +849,17 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   window.addEventListener('pagehide', savePads);
   window.addEventListener('visibilitychange', () => { if (document.hidden) savePads(); });
 
+  window.__ptr = { x: 0.5, y: 0.5, t: 0 };
+  window.__lastInteraction = Date.now();
+  window.__eyeState = { angle: 0, updateAt: 0, latencyMs: null };
+  window.__ptrMove = (x, y) => {
+    window.__ptr.x = x / Math.max(innerWidth, 1); window.__ptr.y = y / Math.max(innerHeight, 1);
+    window.__ptr.t = performance.now(); window.__lastInteraction = Date.now();
+  };
+  window.addEventListener('pointermove', (e) => {
+    window.__ptrMove(e.clientX, e.clientY);
+  }, { passive: true });
+
   const duoParam = new URLSearchParams(location.search).get('duo');
   const shown = duoParam
     ? robots.filter((r) => duoParam.split(',').some((k) => String(r.agent_id).includes('.' + k + '.')))
@@ -879,6 +907,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       : buildRobot(role, { scale: sc, prop: props[key] || {} });
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
     if (g.userData.eyes) window.__eyes = g.userData.eyes;
+    if (g.userData.mouth) window.__mouth = g.userData.mouth;
     g.position.set(pos[0], 0.1, pos[1]);
     if (key === 'security') g.rotation.y = 0.12;
     if (key === 'support') g.rotation.y = -0.12;
@@ -1076,7 +1105,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         if (age > pu.settleMs) delete pulses[r.key];
         else bump = pu.intensity * Math.max(0, 1 - age / pu.settleMs);
       }
-      r.group.rotation.z = (m.headTilt * Math.PI / 180) * 0.22
+      r.group.rotation.z = (m.headTilt * Math.PI / 180) * 0.08   /* body tilt kept tiny: it was making the shoulders look uneven */
         + Math.sin(tSec * m.speed) * 0.012 * m.amplitude
         + bump * 0.06;
       r.group.position.y = baseY
@@ -1090,10 +1119,62 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         else applyDim(r.key, r.group, 1 - cu.ratio * Math.sin(Math.PI * (a / cu.dur)));  // brightness ratio
       }
     }
+    if (window.__eyes && window.__eyes.length && window.__robotGroups) {
+      const gOrch = window.__robotGroups.find((o) => o.key === 'orchestrator');
+      if (gOrch) {
+        /* pointer measured from the frame centre: the head sits near it, and the
+           projected head position drifted with the camera ease */
+        const dx = window.__ptr.x - 0.5, dy = window.__ptr.y - 0.5;
+        const dist = Math.hypot(dx, dy);
+        /* yaw/pitch from the pointer offset, clamped like an eyeball's range */
+        const yaw = Math.max(-0.50, Math.min(0.50, dx * 2.2));
+        const pitch = Math.max(-0.35, Math.min(0.35, -dy * 2.2));
+        window.__eyeState.yaw = +yaw.toFixed(3);
+        window.__eyeState.pitch = +pitch.toFixed(3);
+        window.__eyeState.updateAt = performance.now();
+        if (window.__ptr.t > (window.__eyeState.lastPtr || 0)) {
+          window.__eyeState.lastPtr = window.__ptr.t;
+          window.__eyeState.latencyMs = +(performance.now() - window.__ptr.t).toFixed(1);
+        }
+        window.__eyes.forEach((e) => {
+          e.eye.position.x = e.baseX + yaw * 0.035;
+          e.eye.position.y = e.baseY + pitch * 0.035;
+          e.socket.position.x = e.baseX + yaw * 0.020;
+          e.socket.position.y = e.baseY + pitch * 0.020;
+        });
+        /* proximity raises arousal: A_eff = A + 0.30 * (1 - d/0.5) */
+        window.__aEff = Math.max(0, Math.min(1, (window.__pad.orchestrator.A + 1) / 2 + 0.30 * Math.max(0, 1 - dist / 0.5)));
+        window.__proxDist = +dist.toFixed(3);
+        /* neglect: after 10 s with no interaction the character acts on its own */
+        const idleMs = Date.now() - window.__lastInteraction;
+        window.__idleMs = idleMs;
+        if (idleMs > 10000) {
+          const k = (idleMs - 10000) / 1000;
+          gOrch.group.rotation.z += Math.sin(tSec * 0.9) * 0.02;
+          window.__idleAction = { at: Date.now(), tilt: +(Math.sin(tSec * 0.9) * 0.02).toFixed(3), seconds: +k.toFixed(1) };
+        }
+      }
+    }
+    if (window.__mouth && window.__pad && window.__pad.orchestrator) {
+      const b = window.__pad.orchestrator;
+      b.tick(Date.now());
+      const P2 = b.P, A2 = (b.A + 1) / 2;
+      const width = 0.18 * (0.70 + 0.30 * A2);
+      const curveY = 0.030 * P2;
+      const key = P2.toFixed(2) + '|' + A2.toFixed(2);
+      if (window.__mouthKey !== key) {
+        window.__mouthKey = key;
+        window.__mouth.geometry.dispose();
+        window.__mouth.geometry = mouthGeometry(curveY, width);
+      }
+    }
     if (window.__eyes && window.__pad && window.__pad.orchestrator) {
       const b = window.__pad.orchestrator;
       b.tick(Date.now());
-      const P = (b.P + 1) / 2, A = (b.A + 1) / 2, Dd = b.D;
+      const since = (Date.now() - (window.__lastFeed || 0)) / 1000;
+      const relax = Math.max(0, 1 - since / 2.5);          // expression settles in 2.5 s
+      const Pbase = 0.05;
+      const P = ((b.P - Pbase) * relax + Pbase + 1) / 2, A = (b.A + 1) / 2, Dd = b.D * relax;
       const open = 0.45 + 0.55 * P;                      // P -> eyelid opening
       const tilt = Dd * 0.45;                            // D -> eye tilt
       const blinkPeriod = 5.5 - 3.5 * A;                 // A -> blink rate
