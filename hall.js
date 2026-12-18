@@ -198,12 +198,224 @@ function buildRobot(role, cfg) {
     add(new THREE.CylinderGeometry(W * 0.30, W * 0.30, H * 0.86, 18), shell, 0, H * 0.43, 0);
     add(new THREE.SphereGeometry(W * 0.5, 22, 14), shell2, 0, H * 0.90, 0);
     add(new THREE.TorusGeometry(W * 0.5, W * 0.06, 8, 24), neon, 0, H * 0.90, 0).rotation.x = Math.PI / 2;
+    /* chest and hip blocks: the arms had nothing to hang from on a bare column */
+    add(new THREE.BoxGeometry(W * 0.86, H * 0.16, W * 0.62), shell2, 0, H * 0.62, 0);
+    add(new THREE.BoxGeometry(W * 0.80, H * 0.12, W * 0.58), shell2, 0, H * 0.30, 0);
+    add(new THREE.BoxGeometry(W * 0.92, H * 0.02, W * 0.64), neonSoft, 0, H * 0.70, 0);
+  }
+
+
+  /* ---- robot anatomy: a head, a face, two arms, two legs and real joints,
+     wrapped around the frozen silhouette so the far-away outline is unchanged ---- */
+  {
+    const bb = new THREE.Box3().setFromObject(G);
+    const size = bb.getSize(new THREE.Vector3());
+    const bodyH = Math.max(size.y, 0.4), bodyW = Math.max(size.x, 0.22);
+    const topY = bb.max.y, botY = bb.min.y;
+    const seg = (r, h) => new THREE.CylinderGeometry(r, r * 0.92, h, 10);
+    const legH = bodyH * 0.22, legR = bodyW * 0.075;
+    [-1, 1].forEach((sgn) => {
+      const hip = new THREE.Mesh(new THREE.SphereGeometry(legR * 0.9, 10, 8), neonSoft);
+      hip.position.set(sgn * bodyW * 0.24, botY + legH, 0); G.add(hip);
+      const leg = new THREE.Mesh(seg(legR, legH), shell2);
+      leg.position.set(sgn * bodyW * 0.24, botY + legH / 2, 0); G.add(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(legR * 3, legR * 1.2, legR * 4.2), shell2);
+      foot.position.set(sgn * bodyW * 0.24, botY + legR * 0.6, legR * 0.9); G.add(foot);
+    });
+    const shY = botY + bodyH * 0.66, armR = bodyW * 0.055;
+    [-1, 1].forEach((sgn) => {
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(armR * 1.15, 10, 8), neonSoft);
+      sh.position.set(sgn * bodyW * 0.52, shY, 0); G.add(sh);
+      const upper = new THREE.Mesh(seg(armR, bodyH * 0.34), shell2);
+      upper.position.set(sgn * bodyW * 0.60, shY - bodyH * 0.11, 0);
+      upper.rotation.z = sgn * 0.22; G.add(upper);
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.95, 10, 8), neonSoft);
+      elbow.position.set(sgn * bodyW * 0.66, shY - bodyH * 0.24, 0); G.add(elbow);
+      const fore = new THREE.Mesh(seg(armR * 0.9, bodyH * 0.30), shell2);
+      fore.position.set(sgn * bodyW * 0.70, shY - bodyH * 0.36, bodyW * 0.06);
+      fore.rotation.x = -0.28; G.add(fore);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.85, 10, 8), shell2);
+      hand.position.set(sgn * bodyW * 0.72, shY - bodyH * 0.47, bodyW * 0.10); G.add(hand);
+    });
+    const headR = Math.max(bodyW * 0.30, 0.11), neckH = bodyH * 0.06;
+    const neck = new THREE.Mesh(seg(headR * 0.38, neckH), shell2);
+    neck.position.set(0, topY + neckH / 2, 0); G.add(neck);
+    const headY = topY + neckH + headR * 0.92;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 20, 14), shell);
+    head.position.set(0, headY, 0); G.add(head);
+    /* the face: a ring plus a lens, and the brightest element on the whole character */
+    const faceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'),
+      transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.62, 28), faceMat);
+    lens.position.set(0, headY, headR * 0.92); lens.userData.isFace = true; G.add(lens);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.66, headR * 0.07, 10, 34), faceMat);
+    ring.position.set(0, headY, headR * 0.90); ring.userData.isFace = true; G.add(ring);
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    iris.position.set(0, headY, headR * 0.99); iris.userData.isFace = true; G.add(iris);
+    const ant = new THREE.Mesh(seg(headR * 0.045, headR * 0.9), shell2);
+    ant.position.set(headR * 0.42, headY + headR * 0.95, 0); G.add(ant);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.09, 8, 6), neon);
+    tip.position.set(headR * 0.42, headY + headR * 1.42, 0); G.add(tip);
+    G.userData.topY = headY + headR * 1.55;   // antenna tip, used to float the label above it
   }
 
   const rimLight = new THREE.PointLight(new THREE.Color(role.accent), (alive ? 1.6 : 0.35) * 1.0, 2.0, 2);
   rimLight.position.set(0, H * 0.6, -0.4);
   G.add(rimLight);
   return G;
+}
+
+
+/* ---------- hologram: fresnel rim, scanlines, fringes, cone, dust ---------- */
+const HOLO_VERT = `
+  varying vec3 vN; varying vec3 vV; varying vec3 vP;
+  void main() {
+    vP = position;
+    vN = normalize(normalMatrix * normal);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vV = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }`;
+const HOLO_FRAG = `
+  uniform float uTime; uniform vec3 uColor;
+  varying vec3 vN; varying vec3 vV; varying vec3 vP;
+  void main() {
+    float facing = abs(dot(normalize(vN), normalize(vV)));
+    float fres = pow(1.0 - facing, 2.4);                 // the hologram signature: edges glow, faces clear
+    float band = fract(vP.y * 55.0 - uTime * 1.6);
+    float scan = smoothstep(0.42, 0.52, band) * step(0.18, fract(vP.y * 9.0 + uTime * 0.07));  // broken lines
+    float glitch = step(0.985, fract(sin(floor(uTime * 9.0) + vP.y * 31.0) * 43758.5453));      // rare dropouts
+    vec3 col = uColor * (0.35 + fres * 0.85) + vec3(0.06, 0.01, 0.01) * fres + vec3(0.01, 0.03, 0.09) * fres;
+    col += vec3(1.0, 0.22, 0.28) * scan * 0.22;          // red fringe
+    col -= vec3(0.10, 0.18, 0.0) * scan * 0.12;          // blue/cyan separation
+    float alpha = (0.035 + fres * 0.46 + scan * 0.10) * (1.0 - glitch * 0.75);
+    gl_FragColor = vec4(col, alpha);
+  }`;
+
+function makeHologram(group, color) {
+  const uniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, vertexShader: HOLO_VERT, fragmentShader: HOLO_FRAG,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending
+  });
+  group.traverse((o) => { if (o.isMesh && !o.userData.isFace) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+  group.userData.holo = mat;
+  return mat;
+}
+
+
+/* ---------- particle hologram: the body is points, not a shader shell ---------- */
+function sampleSurface(group, total) {
+  const meshes = [];
+  group.updateWorldMatrix(true, true);
+  group.traverse((o) => { if (o.isMesh && !o.userData.isFace) meshes.push(o); });
+  const tris = []; const marks = [];
+  let sum = 0;
+  meshes.forEach((m) => {
+    const g2 = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+    const pos = g2.attributes.position;
+    const list = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1).applyMatrix4(m.matrixWorld);
+      const c = new THREE.Vector3().fromBufferAttribute(pos, i + 2).applyMatrix4(m.matrixWorld);
+      const ab = new THREE.Vector3().subVectors(b, a), ac = new THREE.Vector3().subVectors(c, a);
+      const ar = ab.cross(ac).length() * 0.5;
+      list.push({ a, b, c }); sum += ar;
+    }
+    tris.push(list); marks.push(sum);
+  });
+  const pts = new Float32Array(total * 3);
+  let written = 0;
+  meshes.forEach((m, mi) => {
+    const share = Math.round(total * (marks[mi] - (mi ? marks[mi - 1] : 0)) / Math.max(sum, 1e-6));
+    for (let n = 0; n < share && written < total; n++) {
+      const t = tris[mi][Math.floor(Math.random() * tris[mi].length)];
+      let u = Math.random(), v = Math.random();
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      pts[written * 3] = t.a.x + (t.b.x - t.a.x) * u + (t.c.x - t.a.x) * v;
+      pts[written * 3 + 1] = t.a.y + (t.b.y - t.a.y) * u + (t.c.y - t.a.y) * v;
+      pts[written * 3 + 2] = t.a.z + (t.b.z - t.a.z) * u + (t.c.z - t.a.z) * v;
+      written++;
+    }
+  });
+  return { pts: pts.subarray(0, written * 3), count: written };
+}
+
+
+/* ---------- raymarched hologram: SDF in a fragment shader, no geometry ---------- */
+const RAY_VERT = `
+  varying vec3 vLocal; varying vec3 vView;
+  void main() {
+    vLocal = position;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vView = mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const RAY_FRAG = `
+  uniform float uTime; uniform vec3 uColor; uniform vec3 uCam; uniform float uD; uniform int uSteps;
+  varying vec3 vLocal; varying vec3 vView;
+  float sdSphere(vec3 p, vec3 c, float r) { return length(p - c) - r; }
+  float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+    vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h) - r;
+  }
+  float map(vec3 p) {
+    float d = sdSphere(p, vec3(0.0, 1.05, 0.0), 0.60);          // body
+    d = min(d, sdSphere(p, vec3(0.0, 2.12, 0.0), 0.30));        // head
+    d = min(d, sdCapsule(p, vec3(-0.55, 1.45, 0.0), vec3(-0.92, 0.98, 0.0), 0.075)); // arm L
+    d = min(d, sdCapsule(p, vec3( 0.55, 1.45, 0.0), vec3( 0.92, 0.98, 0.0), 0.075)); // arm R
+    d = min(d, sdCapsule(p, vec3(-0.24, 0.50, 0.0), vec3(-0.26, 0.02, 0.0), 0.085)); // leg L
+    d = min(d, sdCapsule(p, vec3( 0.24, 0.50, 0.0), vec3( 0.26, 0.02, 0.0), 0.085)); // leg R
+    d = min(d, sdCapsule(p, vec3(0.0, 2.40, 0.0), vec3(0.06, 2.78, 0.0), 0.02));     // antenna
+    /* reconstruction: a noise band dissolves part of the body, tied to D */
+    float n = sin(p.y * 6.0 + uTime * 0.9) * 0.5 + 0.5;
+    float cut = smoothstep(0.55, 1.0, n) * (0.02 + 0.06 * uD);
+    return d + cut;
+  }
+  void main() {
+    vec3 ro = uCam;
+    vec3 rd = normalize(vLocal - uCam);
+    float t = 0.0;
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+    float glow = 0.0;
+    int steps = uSteps;
+    for (int i = 0; i < 128; i++) {
+      if (i >= steps) break;
+      vec3 p = ro + rd * t;
+      float d = map(p);
+      if (d < 0.004) {
+        /* surface hit: fresnel from the ray/surface angle, scanline band, glow */
+        float fres = pow(1.0 - abs(dot(rd, normalize(p - vec3(0.0, 1.1, 0.0)))), 2.2);
+        float scan = smoothstep(0.45, 0.55, fract(p.y * 42.0 - uTime * 1.5));
+        glow += 0.045 + fres * 0.55 + scan * 0.10;
+        alpha += 0.05 + fres * 0.30 + scan * 0.06;
+        t += 0.05;                       // keep marching: depth is free inside the volume
+      } else {
+        t += max(d * 0.85, 0.012);
+      }
+      if (t > 6.0) break;
+    }
+    /* the face: a bright disc on the head, the strongest element */
+    vec3 headP = vec3(0.0, 2.12, 0.30);
+    float face = 1.0 - smoothstep(0.10, 0.17, length(vLocal.xy - headP.xy));
+    vec3 c = uColor * glow + vec3(0.55, 0.85, 1.0) * face * 1.6;
+    float a = clamp(alpha + face, 0.0, 1.0);
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(c, a);
+  }`;
+
+function makeRaymarch(color, steps) {
+  const uniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) },
+                     uCam: { value: new THREE.Vector3() }, uD: { value: 0.5 }, uSteps: { value: steps } };
+  const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: RAY_VERT, fragmentShader: RAY_FRAG,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.2), mat);
+  return { quad, mat };
 }
 
 /* ---------- القاعة ---------- */
@@ -252,7 +464,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x04060c, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.35;
   renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;';
   container.appendChild(renderer.domElement);
 
@@ -281,8 +493,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   scene.environmentIntensity = 1.0;
 
   /* one key, one rim, one faint fill - nothing else lights the hall */
-  const keyLight = new THREE.DirectionalLight(0xdfeeff, 2.6); keyLight.position.set(3.2, 6.0, 4.5); scene.add(keyLight);
-  const rimLight2 = new THREE.DirectionalLight(0x7a86ff, 1.5); rimLight2.position.set(-5.0, 3.4, -6.0); scene.add(rimLight2);
+  const keyLight = new THREE.DirectionalLight(0xdfeeff, 4.2); keyLight.position.set(3.2, 6.0, 4.5); scene.add(keyLight);
+  const rimLight2 = new THREE.DirectionalLight(0x7a86ff, 2.4); rimLight2.position.set(-5.0, 3.4, -6.0); scene.add(rimLight2);
   const fillLight = new THREE.DirectionalLight(0x334a6e, 0.35); fillLight.position.set(-2.0, 1.6, 5.0); scene.add(fillLight);
   /* the old four-light rig is gone; key/rim/fill above replace it */
 
@@ -303,33 +515,25 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   })();
   // أرضية عاكسة
   const mirror = new Reflector(new THREE.PlaneGeometry(52, 52), {
-    clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0x1a2634
+    clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0x0a1018
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.y = 0;
   scene.add(mirror);
   // طبقة تظليل فوق الانعكاس: بتخفّفه مع البعد
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(52, 52),
-    new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, opacity: 0.8, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, opacity: 0.93, depthWrite: false }));
   shade.rotation.x = -Math.PI / 2;
   shade.position.y = 0.004;
   scene.add(shade);
 
   const neonMat = (hex, i) => new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: i, roughness: 0.3 });
   [[-5.4, 0x2f7bff], [5.4, 0xa63bff]].forEach(([x, hex]) => {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 7, 12), neonMat(hex, 2.2));
-    tube.position.set(x, 3.4, -8.5); scene.add(tube);
+    /* the vertical neon tubes were reading as stray lines over the frame */
 
-    // عمود ضوء (volumetric وهمي)
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 1.35, 6.4, 18, 1, true),
-      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.055,
-        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    shaft.position.set(x * 0.92, 3.4, -7.9);
-    scene.add(shaft);
+
   });
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(11, 0.05, 0.05), neonMat(0x4fd8ff, 1.8));
-  strip.position.set(0, 4.0, -9.4); scene.add(strip);
+
 
   /* ---------- التوزيع ---------- */
   /* one readable arc: every character gets its own screen column, the leader
@@ -560,7 +764,22 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   window.addEventListener('pagehide', savePads);
   window.addEventListener('visibilitychange', () => { if (document.hidden) savePads(); });
 
+  const duoParam = new URLSearchParams(location.search).get('duo');
+  const shown = duoParam
+    ? robots.filter((r) => duoParam.split(',').some((k) => String(r.agent_id).includes('.' + k + '.')))
+    : robots;
+  window.__duo = !!duoParam;
+  window.__duoCount = duoParam ? duoParam.split(',').length : 0;
+  if (duoParam) {
+    /* side by side, close enough to read the body plan */
+    const slots = [[-0.95, 0], [0.95, 0]];
+    shown.forEach((r, i) => {
+      const key = String(r.agent_id).split('.')[1];
+      layout[key] = slots[i % slots.length];
+    });
+  }
   robots.forEach((role) => {
+    if (duoParam && !shown.includes(role)) return;
     const key = role.agent_id.split('.')[1];
     const pos = layout[key] || [0, 0];
     const sc = scales[key] || 1;
@@ -595,6 +814,53 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     scene.add(g);
 
     if (key === 'orchestrator') {
+      /* hologram body: the flat look becomes the medium */
+      const holoMat = makeHologram(g, '#123a55');
+      /* raymarch is behind ?ray=1: measured ~1 FPS at 8 steps under software GL,
+         so particles stay the default until it is proven on a real GPU. */
+      if (new URLSearchParams(location.search).get('ray')) {
+        const ray = makeRaymarch('#3fb6ff', Number(new URLSearchParams(location.search).get('ray')) || 64);
+        ray.quad.position.set(0, 1.35, 0.02);
+        g.add(ray.quad);
+        g.traverse((o) => { if (o.isMesh && !o.userData.isFace) o.visible = false; });
+        window.__ray = ray;
+      }
+      /* the shader shell goes faint; the points carry the form */
+      const wantParticles = new URLSearchParams(location.search).get('particles');
+      const cloud = wantParticles ? sampleSurface(g, 12000) : { pts: new Float32Array(0), count: 0 };
+      const mkCloud = (scale, size, opacity) => {
+        const geo = new THREE.BufferGeometry();
+        const arr = new Float32Array(cloud.count * 3);
+        arr.set(cloud.pts);
+        geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+        const m = new THREE.PointsMaterial({ color: new THREE.Color('#5ec8ff'), size, transparent: true,
+          opacity, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+        const p = new THREE.Points(geo, m); p.scale.setScalar(scale); scene.add(p); return p;
+      };
+      /* surface layer + three contour layers inside the body */
+      const layers = wantParticles ? [mkCloud(1.0, 0.035, 0.85), mkCloud(0.72, 0.030, 0.45),
+                      mkCloud(0.50, 0.026, 0.30), mkCloud(0.30, 0.022, 0.18)] : [];
+      const phases = new Float32Array(cloud.count), freqs = new Float32Array(cloud.count);
+      for (let i = 0; i < cloud.count; i++) { phases[i] = Math.random() * Math.PI * 2; freqs[i] = 0.6 + Math.random() * 1.9; }
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.78, 2.5, 28, 1, true),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'), transparent: true,
+          opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      cone.position.set(pos[0], 1.2, pos[1]); scene.add(cone);
+      const dustN = 320, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
+      for (let i = 0; i < dustN; i++) {
+        const t = Math.random(), r = (0.08 + 0.7 * (1 - t)) * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+        dustPos[i * 3] = pos[0] + Math.cos(a) * r;
+        dustPos[i * 3 + 1] = 0.15 + t * 2.4;
+        dustPos[i * 3 + 2] = pos[1] + Math.sin(a) * r;
+        dustSeed[i] = Math.random();
+      }
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+      const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'),
+        size: 0.055, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      scene.add(dust);
+      window.__holo = { mat: holoMat, dust, dustSeed, baseY: pos[1], group: g, cloud, layers, phases, freqs };
+
       const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.24, 32),
         new THREE.MeshStandardMaterial({ color: 0x101a2c, metalness: 0.9, roughness: 0.3 }));
       platform.position.set(pos[0], 0.13, pos[1]); scene.add(platform);
@@ -632,8 +898,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     el.addEventListener('click', (e) => { e.stopPropagation(); onPick(role.agent_id); });
     labelLayer.appendChild(el);
 
-    const baseY = 0.1 + 1.42 * sc + (key === 'orchestrator' ? 0.85 : 0);
-    marks.push({ el, pos: new THREE.Vector3(pos[0], baseY + (backRow[key] ? 0.5 : 0.12), pos[1]) });
+    const topY = (g.userData && g.userData.topY) ? g.userData.topY : 1.42 * sc;
+    marks.push({ el, pos: new THREE.Vector3(pos[0], topY + 0.34, pos[1]) });
   });
 
   /* ---------- كاميرا ---------- */
@@ -648,6 +914,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     return { halfW: maxAbsX + 0.75, halfD: (maxZ - minZ) / 2 + 0.6 };   // character half-width + margin
   })();
   const baseDist = () => {
+    if (window.__duo) return (window.__duoCount === 1 ? 6.2 : 3.6);
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
@@ -751,6 +1018,51 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         if (a > cu.dur) { delete cues[r.key]; applyDim(r.key, r.group, 1); }
         else applyDim(r.key, r.group, 1 - cu.ratio * Math.sin(Math.PI * (a / cu.dur)));  // brightness ratio
       }
+    }
+    if (window.__ray) {
+      const R0 = window.__ray;
+      R0.mat.uniforms.uTime.value = tSec;
+      R0.mat.uniforms.uD.value = Math.max(0, Math.min(1, (1 - (window.__pad.orchestrator.D + 1) / 2)));
+      const camLocal = camera.position.clone();
+      R0.quad.parent.worldToLocal(camLocal);
+      camLocal.sub(R0.quad.position);
+      R0.mat.uniforms.uCam.value.copy(camLocal);
+      R0.quad.lookAt(camera.position);
+    }
+    if (window.__holo && window.__holo.cloud && window.__holo.cloud.count > 0) {
+      const h = window.__holo, c = h.cloud;
+      const pos = h.layers[0].geometry.attributes.position;
+      const a = pos.array;
+      const dN = Math.max(0, Math.min(1, (1 - (window.__pad.orchestrator.D + 1) / 2)));
+      const amp = 0.02 + 0.02 * dN;
+      for (let i = 0; i < c.count; i++) {
+        const br = 1 + amp * Math.sin(tSec * c.freqs[i] * 1.6 + c.phases[i]);
+        a[i * 3] = c.pts[i * 3] * br;
+        a[i * 3 + 1] = c.pts[i * 3 + 1] * br;
+        a[i * 3 + 2] = c.pts[i * 3 + 2] * br;
+      }
+      pos.needsUpdate = true;
+      const period = 4 + dN * 5;
+      const ph = (tSec % period) / period;
+      const burst = ph < 0.45 ? Math.sin(ph / 0.45 * Math.PI) * (0.10 + 0.22 * dN) : 0;
+      h.layers[0].position.set(0, burst * 0.5, 0);
+      h.layers[1].position.set(burst * 0.35, -burst * 0.2, burst * 0.2);
+      h.layers[2].position.set(-burst * 0.25, burst * 0.35, -burst * 0.15);
+      h.layers[3].position.set(burst * 0.15, -burst * 0.4, 0);
+    }
+    if (window.__holo) {
+      const h = window.__holo;
+      h.mat.uniforms.uTime.value = tSec;
+      const posA = h.dust.geometry.attributes.position;
+      for (let i = 0; i < h.dustSeed.length; i++) {
+        let y = posA.array[i * 3 + 1] + 0.0035 + h.dustSeed[i] * 0.004;
+        if (y > 2.6) y = 0.15;
+        posA.array[i * 3 + 1] = y;
+      }
+      posA.needsUpdate = true;
+      /* unstable by design: ~1.5 px of vertical jitter */
+      const j = (Math.sin(tSec * 13.7) * 0.5 + Math.sin(tSec * 31.3) * 0.5) * 0.006;
+      h.group.position.y = (h.group.userData.baseY !== undefined ? h.group.userData.baseY : 0.35) + j;
     }
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
