@@ -623,6 +623,40 @@
     });
   }
 
+  // القياس الصوتي الحقيقي: بنسمع الصوت اللي طالع من السماعة بالمايك
+  // وبنقيس f0 من الإشارة نفسها. ده الرقم اللي بيثبت إن التسعة أصوات مختلفة
+  // على الجهاز الحقيقي، مش بس معاملات في الكود.
+  function measureSpokenF0(roleId, opts) {
+    opts = opts || {};
+    var wasRunning = presence.running;
+    return presence.start({ intervalMs: opts.intervalMs || 30 }).then(function () {
+      return new Promise(function (resolve) {
+        var samples = [];
+        var off = on('presence', function (p) {
+          if (p.state === 'voice' && p.f0) samples.push(p.f0);
+        });
+        var text = opts.text || 'اختبار الصوت';
+        var t0 = now();
+        speak(roleId, text).then(function (res) {
+          setTimeout(function () {
+            off();
+            if (!wasRunning) presence.stop();
+            var med = samples.length ? samples.slice().sort(function (a, b) { return a - b; })[Math.floor(samples.length / 2)] : null;
+            resolve({
+              role: roleId,
+              expectedHz: (ROLE_BY_ID[roleId] || {}).f0,
+              measuredHz: med == null ? null : Math.round(med * 10) / 10,
+              samples: samples.length,
+              speakStarted: !!res.started,
+              speakError: res.error || null,
+              elapsedMs: Math.round(now() - t0)
+            });
+          }, opts.tailMs || 250);
+        });
+      });
+    });
+  }
+
   /* ══════════════════════════════════════════════════════════════
      11) العقل المحلي — قواعد لكل دور
      ══════════════════════════════════════════════════════════════ */
@@ -856,6 +890,25 @@
       });
     },
 
+    /* ج٢) أصوات الكلام الحقيقية — بالمايك */
+    spokenF0: function (roleIds) {
+      var ids = roleIds || ROLES.map(function (r) { return r.id; });
+      var out = [];
+      var chain = Promise.resolve();
+      ids.forEach(function (id) {
+        chain = chain.then(function () { return measureSpokenF0(id).then(function (r) { out.push(r); }); });
+      });
+      return chain.then(function () {
+        var got = out.filter(function (r) { return r.measuredHz; }).sort(function (a, b) { return a.measuredHz - b.measuredHz; });
+        var minGap = null;
+        for (var i = 1; i < got.length; i++) {
+          var st = semitones(got[i - 1].measuredHz, got[i].measuredHz);
+          if (!minGap || st < minGap.semitones) minGap = { pair: got[i - 1].role + '→' + got[i].role, semitones: r2(st) };
+        }
+        return { rows: out, measured: got.length, minGap: minGap, pass: !!(minGap && minGap.semitones >= SEMITONE_MIN) };
+      });
+    },
+
     /* د) دقة التعرّف — جملة واحدة في المرة */
     recognizeOne: function (expected) {
       return listen({ lang: 'ar-EG' }).then(function (tr) {
@@ -915,6 +968,7 @@
     pitchFor: pitchFor,
     refreshVoices: refreshVoices,
     measureVoicePrint: measureVoicePrint,
+    measureSpokenF0: measureSpokenF0,
     renderVoicePrint: renderVoicePrint,
     acfF0: acfF0,
     levSim: levSim,
