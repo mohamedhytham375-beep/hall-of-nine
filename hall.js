@@ -1021,6 +1021,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
 
     /* the same medium for all nine: what differs is size and place, not the material */
     const holoMat = makeHologram(g, '#123a55');
+    g.traverse((o) => { if (o.isMesh && o.material && !o.userData.isFace) o.material = o.material.clone(); });
     if (key === 'orchestrator') {
       /* raymarch is behind ?ray=1: measured ~1 FPS at 8 steps under software GL,
          so particles stay the default until it is proven on a real GPU. */
@@ -1479,16 +1480,33 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           const depth = d + R;
           const halfWworld = depth * halfV2 * aspect2 * 0.90;
           const X = Math.max(0.55, halfWworld - 0.85);
+          const narrow = VW <= 600;                                  // a phone: four bodies, eight rings
+          const dimGroup = (gr, f) => gr.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            const m = o.material;
+            if (m.uniforms && m.uniforms.uColor) { if (!m.userData.__c) m.userData.__c = m.uniforms.uColor.value.clone();
+              m.uniforms.uColor.value.copy(m.userData.__c).multiplyScalar(f); }
+            if (m.color) { if (!m.userData.__c2) m.userData.__c2 = m.color.clone();
+              m.color.copy(m.userData.__c2).multiplyScalar(f); }
+          });
           const perRow = Math.ceil(others.length / 2);
+          const nBodies = narrow ? 4 : others.length;
           others.forEach((x, i2) => {
-            const row = i2 % 2, col = Math.floor(i2 / 2);            // two rows: the back one smaller
-            const rr = R * (1 + 0.85 * row);
+            const row = narrow ? Math.floor(i2 / 2) : i2 % 2;
+            const col = narrow ? 0 : Math.floor(i2 / 2);
+            const rr = R * (1 + (narrow ? 0.62 : 0.85) * row);
             const halfRow = (d + rr) * halfV2 * aspect2 * 0.90;
-            const XR = Math.max(0.4, halfRow - 0.62);
-            const side = col % 2 ? 1 : -1;                            // pairs, wings only: the hero's silhouette stays clear
-            const u = perRow > 2 ? Math.floor(col / 2) / (perRow / 2 - 1) : 1;
-            const nx = gp.x + side * (0.45 + 0.55 * u) * XR;
+            const XR = Math.max(0.4, halfRow - (narrow ? 0.52 : 0.62));
+            const side = narrow ? (i2 % 2 ? 1 : -1) : (col % 2 ? 1 : -1);
+            const u = narrow ? (0.45 + 0.55 * Math.min(1, row / 3))
+                             : (perRow > 2 ? Math.floor(col / 2) / (perRow / 2 - 1) : 1);
+            const back = narrow ? 1 : (row ? 0.62 : 1);              // the back row nests in the front row's gaps
+            const nx = gp.x + side * (0.45 + 0.55 * u) * XR * back;
             placeAt(x.key, nx, gp.z - rr);
+            const vis = i2 < nBodies;
+            let top = x.group; while (top.parent && top.parent !== scene) top = top.parent;
+            top.visible = vis;
+            if (narrow && vis) dimGroup(x.group, 0.55);              // behind the hero: 55% brightness
           });
           for (const x of others) {
             const bb2 = new THREE.Box3().setFromObject(x.group);
