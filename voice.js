@@ -208,13 +208,15 @@
     presenceLatencyMs: [],  // من بداية الفريم لحد ما الحدث خرج
     sttMs: [],              // من نهاية الكلام لآخر نتيجة نهائية
     bodyMs: [],             // من نهاية الكلام لرد الجسم
-    voiceMs: [],            // من نهاية الكلام لأول صوت
+    brainMs: [],            // من نهاية الكلام لاستدعاء speak (العقل)
+    voiceCallMs: [],        // من نهاية الكلام لاستدعاء speak (كودنا)
+    voiceMs: [],            // من نهاية الكلام لأول صوت فعلي (محرّك الجهاز)
     speakStartMs: [],       // من speak() لحدث onstart
     speakTotalMs: [],
     recognizeRuns: [],      // {expected, heard, sim, pass, sttMs}
     reset: function () {
-      ['analysisCostMs', 'presenceLatencyMs', 'sttMs', 'bodyMs', 'voiceMs',
-        'speakStartMs', 'speakTotalMs'].forEach(function (k) { metrics[k].length = 0; });
+      ['analysisCostMs', 'presenceLatencyMs', 'sttMs', 'bodyMs', 'brainMs',
+        'voiceCallMs', 'voiceMs', 'speakStartMs', 'speakTotalMs'].forEach(function (k) { metrics[k].length = 0; });
       metrics.recognizeRuns.length = 0;
     }
   };
@@ -515,21 +517,23 @@
 
       var t0 = now();
       var started = false;
+      var tStartAbs = null;
 
       u.onstart = function () {
         started = true;
-        metrics.speakStartMs.push(now() - t0);
-        emit('speak', { state: 'start', role: roleId, startMs: r1(now() - t0), pitch: r2(u.pitch), voice: u.voice ? u.voice.name : null });
+        tStartAbs = now();
+        metrics.speakStartMs.push(tStartAbs - t0);
+        emit('speak', { state: 'start', role: roleId, startMs: r1(tStartAbs - t0), pitch: r2(u.pitch), voice: u.voice ? u.voice.name : null });
       };
       u.onend = function () {
         var total = now() - t0;
         metrics.speakTotalMs.push(total);
         emit('speak', { state: 'end', role: roleId, totalMs: r1(total) });
-        resolve({ startMs: metrics.speakStartMs[metrics.speakStartMs.length - 1] || null, totalMs: total, pitch: u.pitch, started: started });
+        resolve({ startMs: metrics.speakStartMs[metrics.speakStartMs.length - 1] || null, totalMs: total, pitch: u.pitch, started: started, tCall: t0, tStartAbs: tStartAbs });
       };
       u.onerror = function (ev) {
         emit('speak', { state: 'error', role: roleId, error: ev.error || 'error' });
-        resolve({ error: ev.error || 'error', started: started });
+        resolve({ error: ev.error || 'error', started: started, tCall: t0, tStartAbs: null });
       };
 
       try {
@@ -596,6 +600,26 @@
         errorHz: hz ? Math.round((hz - out.expectedHz) * 100) / 100 : null,
         pitchParam: r2(pitchFor(roleId))
       };
+    });
+  }
+
+  // نغمة الهوية — تتبعت لو الجهاز ماعندهوش صوت عربي أو منع الصوت.
+  // دي مش كلام: دي توقيع سمعي عشان الشخصية تفضل متعرفة بالودن.
+  var tagCtx = null;
+  function playTag(roleId) {
+    var AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return Promise.reject(new Error('WebAudio مش موجود'));
+    if (!tagCtx || tagCtx.state === 'closed') tagCtx = new AC();
+    if (tagCtx.state === 'suspended') { try { tagCtx.resume(); } catch (e) {} }
+    return renderVoicePrint(roleId, 0.45, 22050).then(function (out) {
+      var src = tagCtx.createBufferSource();
+      var buf = tagCtx.createBuffer(1, out.buffer.length, out.buffer.sampleRate);
+      buf.copyToChannel(out.buffer.getChannelData(0), 0);
+      src.buffer = buf;
+      src.connect(tagCtx.destination);
+      src.start(0);
+      emit('tag', { role: roleId, hz: (ROLE_BY_ID[roleId] || {}).f0 });
+      return { played: true, hz: (ROLE_BY_ID[roleId] || {}).f0 };
     });
   }
 
@@ -704,9 +728,13 @@
       .then(function (reply) {
         var out = (typeof reply === 'string') ? { text: reply, intent: 'text' } : (reply || {});
         var text = out.text || '';
+        var tSpeakCall = now();
+        metrics.brainMs.push(tSpeakCall - tSpeechEnd);
         return speak(role, text).then(function (res) {
-          var tVoiceStart = tBody + (res.startMs || 0);
-          var voiceMs = (res.startMs != null) ? (tVoiceStart - tSpeechEnd) : null;
+          // تلات أرقام منفصلة: كودنا، محرّك الجهاز، والمجموع
+          var voiceCallMs = (res.tCall != null) ? (res.tCall - tSpeechEnd) : null;
+          var voiceMs = (res.tStartAbs != null) ? (res.tStartAbs - tSpeechEnd) : null;
+          if (voiceCallMs != null) metrics.voiceCallMs.push(voiceCallMs);
           if (voiceMs != null) metrics.voiceMs.push(voiceMs);
           var rec2 = {
             heard: transcript.text,
@@ -714,8 +742,10 @@
             reply: text,
             sttMs: r1(transcript.sttMs),
             bodyMs: r1(bodyMs),
+            voiceCallMs: r1(voiceCallMs),
             voiceMs: r1(voiceMs),
-            speakStartMs: r1(res.startMs)
+            speakStartMs: r1(res.startMs),
+            speakError: res.error || null
           };
           session.last = rec2;
           emit('reply', rec2);
@@ -854,6 +884,8 @@
         p95SttMs: r1(pct(metrics.sttMs, 0.95)),
         meanBodyMs: r1(avg(metrics.bodyMs)),
         p95BodyMs: r1(pct(metrics.bodyMs, 0.95)),
+        meanVoiceCallMs: r1(avg(metrics.voiceCallMs)),
+        p95VoiceCallMs: r1(pct(metrics.voiceCallMs, 0.95)),
         meanVoiceMs: r1(avg(metrics.voiceMs)),
         p95VoiceMs: r1(pct(metrics.voiceMs, 0.95)),
         runs: runs
@@ -895,6 +927,7 @@
     listenAndReact: listenAndReact,
     react: react,
     speak: speak,
+    playTag: playTag,
     stopSpeaking: stopSpeaking,
     setRole: function (id) { if (ROLE_BY_ID[id]) session.role = id; return session.role; },
     roleById: function (id) { return ROLE_BY_ID[id] || null; },
