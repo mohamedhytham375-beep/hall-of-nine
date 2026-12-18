@@ -459,8 +459,9 @@ function buildRefRobot(role, cfg) {
     cyl(0.075, 0.42, body, sg * 0.17, 0.71, 0);                    // thigh
   });
   box(0.62, 0.28, 0.46, body, 0, 1.04, 0);                         // pelvis
-  const waist = new THREE.Mesh(new THREE.TorusGeometry(0.30 * K, 0.035 * K, 8, 26), trim);
-  waist.position.set(0, 1.20 * K, 0); waist.rotation.x = Math.PI / 2; G.add(waist);
+  const waistMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#123a55'), transparent: true, opacity: 0.55, depthWrite: false });
+  const waist = new THREE.Mesh(new THREE.TorusGeometry(0.30 * K, 0.035 * K, 8, 26), waistMat);
+  waist.position.set(0, 1.20 * K, 0); waist.rotation.x = Math.PI / 2; waist.visible = false; G.add(waist);
   box(0.92, 1.05, 0.55, body, 0, 1.78, 0);                         // torso 1.255..2.30
   box(0.86, 0.02, 0.57, dark, 0, 1.78 + 0.35, 0);                  // chest split at 0.72 of the torso
   box(0.30, 0.16, 0.02, trim, 0, 2.05, 0.28);                      // chest plate detail
@@ -476,16 +477,16 @@ function buildRefRobot(role, cfg) {
   box(0.46, 0.40, 0.40, body, 0, headY, 0);                        // head
   box(0.36, 0.18, 0.02, dark, 0, headY + 0.02, 0.20);              // visor
   const eyes = [];
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
-  const rimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#3fb6ff'), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
   [-1, 1].forEach((sg) => {
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.055 * K, 0.085 * K, 24), rimMat);
-    rim.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.212 * K); rim.userData.isFace = true; G.add(rim);
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.055 * K, 22), eyeMat);
-    eye.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.216 * K); eye.userData.isFace = true; G.add(eye);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.022 * K, 16), new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.9 }));
-    pupil.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.219 * K); pupil.userData.isFace = true; G.add(pupil);
-    eyes.push({ eye, socket: rim, side: sg, baseY: (headY + 0.02) * K });
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.085 * K, 0.115 * K, 26), rimMat);
+    rim.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.212 * K); rim.userData.isFace = true; G.add(rim);
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.085 * K, 26), eyeMat);
+    eye.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.216 * K); eye.userData.isFace = true; G.add(eye);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.030 * K, 16), new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.85 }));
+    pupil.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.220 * K); pupil.userData.isFace = true; G.add(pupil);
+    eyes.push({ eye, socket: rim, side: sg, baseX: sg * 0.12 * K, baseY: (headY + 0.02) * K });
   });
   /* mouth: a light slit, not a cartoon mouth. Curvature from P, width from A. */
   const mouthMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#8fd8ff'), transparent: true,
@@ -853,6 +854,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   window.__lastInteraction = Date.now();
   window.__eyeState = { angle: 0, updateAt: 0, latencyMs: null };
   window.__ptrMove = (x, y) => {
+    if (!isFinite(x) || !isFinite(y)) return;                 // a stray event with no coords must not poison the pointer
     window.__ptr.x = x / Math.max(innerWidth, 1); window.__ptr.y = y / Math.max(innerHeight, 1);
     window.__ptr.t = performance.now(); window.__lastInteraction = Date.now();
   };
@@ -868,7 +870,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   window.__duoCount = duoParam ? duoParam.split(',').length : 0;
   if (duoParam) {
     /* side by side, close enough to read the body plan */
-    const slots = [[-0.95, 0], [0.95, 0]];
+    const slots = duoParam.split(',').length === 1 ? [[0, 0]] : [[-0.95, 0], [0.95, 0]];
     shown.forEach((r, i) => {
       const key = String(r.agent_id).split('.')[1];
       layout[key] = slots[i % slots.length];
@@ -1111,7 +1113,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       r.group.position.y = baseY
         + Math.abs(Math.sin(tSec * m.speed * 0.5)) * 0.028 * m.amplitude * m.jerk
         + bump * mp.overshoot * 0.35;
-      r.group.rotation.x = m.approach * 0.05 + mp.leanIn * 0.4 + bump * 0.05;
+      r.group.rotation.x = (r.key === 'orchestrator') ? 0 : m.approach * 0.05 + mp.leanIn * 0.4 + bump * 0.05;
       const cu = cues[r.key];
       if (cu) {
         const a = nowMs - cu.at;
@@ -1127,8 +1129,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const dx = window.__ptr.x - 0.5, dy = window.__ptr.y - 0.5;
         const dist = Math.hypot(dx, dy);
         /* yaw/pitch from the pointer offset, clamped like an eyeball's range */
-        const yaw = Math.max(-0.50, Math.min(0.50, dx * 2.2));
-        const pitch = Math.max(-0.35, Math.min(0.35, -dy * 2.2));
+        const yaw = isFinite(dx) ? Math.max(-0.50, Math.min(0.50, dx * 2.2)) : 0;
+        const pitch = isFinite(dy) ? Math.max(-0.35, Math.min(0.35, -dy * 2.2)) : 0;
         window.__eyeState.yaw = +yaw.toFixed(3);
         window.__eyeState.pitch = +pitch.toFixed(3);
         window.__eyeState.updateAt = performance.now();
