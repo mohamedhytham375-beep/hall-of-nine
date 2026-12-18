@@ -298,10 +298,10 @@ const HOLO_FRAG = `
     float band = fract(vP.y * 55.0 - uTime * 1.6);
     float scan = smoothstep(0.42, 0.52, band) * step(0.18, fract(vP.y * 9.0 + uTime * 0.07));  // broken lines
     float glitch = step(0.985, fract(sin(floor(uTime * 9.0) + vP.y * 31.0) * 43758.5453));      // rare dropouts
-    vec3 col = uColor * (0.35 + fres * 0.85) + vec3(0.06, 0.01, 0.01) * fres + vec3(0.01, 0.03, 0.09) * fres;
+    vec3 col = uColor * (0.75 + fres * 1.35) + vec3(0.06, 0.01, 0.01) * fres + vec3(0.01, 0.03, 0.09) * fres;
     col += vec3(0.15, 0.35, 0.9) * scan * 0.18;          // red fringe
     col -= vec3(0.10, 0.18, 0.0) * scan * 0.12;          // blue/cyan separation
-    float alpha = (0.035 + fres * 0.46 + scan * 0.10) * (1.0 - glitch * 0.75);
+    float alpha = (0.10 + fres * 0.85 + scan * 0.16) * (1.0 - glitch * 0.75);
     gl_FragColor = vec4(col, alpha);
   }`;
 
@@ -480,7 +480,7 @@ function buildRefRobot(role, cfg) {
   });
   cyl(0.012, 0.22, trim, 0.13, headY + 0.31, 0);                   // antenna
   G.userData.eyes = eyes;
-  G.userData.topY = (headY + 0.28) * K;
+  G.userData.topY = (headY + 0.42) * K;
   G.userData.headR = 0.20 * K;
   return G;
 }
@@ -917,18 +917,18 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'), transparent: true,
           opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       cone.position.set(pos[0], 1.2, pos[1]); scene.add(cone);
-      const dustN = 320, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
+      const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
       for (let i = 0; i < dustN; i++) {
         const a = Math.random() * Math.PI * 2, r = 0.85 * Math.sqrt(Math.random());
         dustPos[i * 3] = pos[0] + Math.cos(a) * r;
         dustPos[i * 3 + 1] = 0.05 + Math.random() * 2.0;
-        dustPos[i * 3 + 2] = pos[1] + Math.sin(a) * r;
+        dustPos[i * 3 + 2] = pos[1] + Math.sin(a) * r - 0.55;   // biased behind the body
         dustSeed[i] = Math.random();
       }
       const dustGeo = new THREE.BufferGeometry();
       dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
       const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: new THREE.Color('#4fb8ff'),
-        size: 0.055, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+        size: 0.032, transparent: true, opacity: 0.40, blending: THREE.AdditiveBlending, depthWrite: false }));
       scene.add(dust);
       window.__holo = { mat: holoMat, dust, dustSeed, baseY: pos[1], group: g, cloud, layers, phases, freqs };
 
@@ -985,7 +985,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     return { halfW: maxAbsX + 0.75, halfD: (maxZ - minZ) / 2 + 0.6 };   // character half-width + margin
   })();
   const baseDist = () => {
-    if (window.__duo) return (window.__duoCount === 1 ? 4.3 : 3.6);
+    if (window.__duo) return (window.__duoCount === 1 ? 3.4 : 3.6);
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
