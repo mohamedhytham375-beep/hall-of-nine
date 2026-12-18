@@ -1466,7 +1466,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           o.position.z = o.userData.stageBase.z + (gp.z - o.userData.baseZ);
           if (o.userData.stageDim) o.visible = false;
         }
-        window.__heroX = gp.x; window.__heroZ = gp.z;
+        window.__heroX = (bb.min.x + bb.max.x) / 2; window.__heroZ = (bb.min.z + bb.max.z) / 2;   // the body's own centre
         const want = new THREE.Vector3(gp.x, cy + Math.sin(elev) * d, gp.z + Math.cos(elev) * d);
         camera.position.lerp(want, 0.22);            // smooth, not a cut
         camera.lookAt(gp.x, cy, gp.z);
