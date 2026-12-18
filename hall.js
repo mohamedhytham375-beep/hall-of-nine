@@ -442,8 +442,8 @@ void main(){
   float a = radians(uAxis);                            // axis offset, degrees
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
-  float w = (0.036 + 0.020 * uOpen) * asym;            // the corners retract, always narrower than the eye
-  float h = 0.0045 + 0.055 * uOpen;                    // the lips separate (>= 6 px at this framing)
+  float w = 0.046 * asym;                              // fixed width, narrower than the eye (0.055)
+  float h = 0.006 + 0.060 * uOpen;                     // the opening grows vertically: 2 px closed, 13 px open
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
   float rim  = smoothstep(1.10, 1.00, d) - smoothstep(0.99, 0.88, d);   // lit from the edge that stayed
