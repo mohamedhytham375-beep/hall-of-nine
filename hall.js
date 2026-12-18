@@ -985,6 +985,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const alive = role.runtime_status === 'ACTIVE' || role.runtime_status === 'DEGRADED';
     const stateCol = new THREE.Color(STATE_COLOR[role.runtime_status] || '#5b7386');
 
+    const __n0 = scene.children.length;                 // stage meshes created below belong to this key
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.44 * sc, 0.48 * sc, 0.1, 28),
       new THREE.MeshStandardMaterial({ color: 0x0e1626, metalness: 0.85, roughness: 0.32 }));
     ped.position.set(pos[0], 0.05, pos[1]); scene.add(ped);
@@ -1008,7 +1009,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const spec = Object.assign({}, ROBOT_SPECS[key] || ROBOT_SPECS.support);
     if (key === 'orchestrator' && sc) spec.scale = (spec.scale || 1) * sc;
     const g = buildRobot(spec);
-    (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
+    (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status, baseX: pos[0], baseZ: pos[1] });
     window.__eyesAll = window.__eyesAll || {};
     if (g.userData.eyes) window.__eyesAll[key] = g.userData.eyes;
     if (key === 'orchestrator' && g.userData.eyes) window.__eyes = g.userData.eyes;   // not the last one built
@@ -1091,6 +1092,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: alive ? 0.28 : 0.06
       }));
     backGlow.position.set(pos[0], 1.15, pos[1] - 0.9);
+    backGlow.userData.stageDim = true;
     scene.add(backGlow);
 
     const el = document.createElement('button');
@@ -1103,6 +1105,13 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     el.addEventListener('click', (e) => { e.stopPropagation(); onPick(role.agent_id); });
     labelLayer.appendChild(el);
 
+    for (let __i = __n0; __i < scene.children.length; __i++) {
+      const __o = scene.children[__i];
+      if (__o === g) continue;
+      __o.userData.stageKey = key;
+      __o.userData.stageBase = __o.position.clone();
+      __o.userData.baseX = pos[0]; __o.userData.baseZ = pos[1];
+    }
     const topY = (g.userData && g.userData.topY) ? g.userData.topY : 1.42 * sc;
     marks.push({ el, pos: new THREE.Vector3(pos[0], -0.42, pos[1]), key, foot: true });   // below the base, clear of the ring
   });
@@ -1439,6 +1448,41 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const want = new THREE.Vector3(gp.x, cy, gp.z + d);
         camera.position.lerp(want, 0.22);            // smooth, not a cut
         camera.lookAt(gp.x, cy, gp.z);
+        camera.updateMatrixWorld(true);
+
+        /* the other eight stand behind on their own platforms, smaller and dim,
+           and every one of them stays inside the frame: no body cut by an edge */
+        const M = window.__motion;
+        const others = (window.__robotGroups || []).filter((x) => x && x.key !== sel.key);
+        const placeAt = (key, nx, nz) => {
+          const rig = M && M.rigsByKey && M.rigsByKey.get(key);
+          if (rig) { rig.homeX = nx; rig.homeZ = nz; rig.wrap.position.x = nx; rig.wrap.position.z = nz; }
+          for (let ci = 0; ci < scene.children.length; ci++) {
+            const o = scene.children[ci];
+            if (!o.userData || o.userData.stageKey !== key) continue;
+            o.position.x = o.userData.stageBase.x + (nx - o.userData.baseX);
+            o.position.z = o.userData.stageBase.z + (nz - o.userData.baseZ);
+            if (o.userData.stageDim) o.visible = false;      // the bright additive planes stay off behind
+          }
+        };
+        let R = 6.0, edgePx = 1e9;
+        const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        for (let it = 0; it < 6; it++) {
+          edgePx = 0;
+          others.forEach((x, i) => {
+            const t = others.length > 1 ? i / (others.length - 1) : 0.5;
+            const ang = -0.72 + 1.44 * t;                   // a shallow arc, not a row
+            const nx = gp.x + Math.sin(ang) * R, nz = gp.z - Math.cos(ang) * R;
+            placeAt(x.key, nx, nz);
+            const bb2 = new THREE.Box3().setFromObject(x.group);
+            corners[0].set(bb2.min.x, bb2.max.y, bb2.min.z); corners[1].set(bb2.max.x, bb2.max.y, bb2.min.z);
+            corners[2].set(bb2.min.x, bb2.min.y, bb2.min.z); corners[3].set(bb2.max.x, bb2.min.y, bb2.min.z);
+            for (const v of corners) { v.project(camera); edgePx = Math.max(edgePx, Math.abs(v.x) * VW * 0.5); }
+          });
+          if (edgePx < VW * 0.5 - 36) break;
+          R *= 1.25;
+        }
+        window.__hall = { radius: +R.toFixed(2), maxEdgePx: Math.round(edgePx), halfW: Math.round(VW * 0.5), others: others.length };
         window.__fit = { safeBottom: SAFE, selH, labH, usable, dist: +d.toFixed(3), cy: +cy.toFixed(3), vh: VH };
       }
     } else if (CAMFACE) {
