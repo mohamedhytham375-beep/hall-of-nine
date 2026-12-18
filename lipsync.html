@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080c">
+<title>قاعة التسعة · الفم مع الصوت</title>
+<style>
+  :root{--bg:#05080c;--panel:#0b1219;--line:#17222e;--ink:#dbe7f1;--dim:#7d8fa3;--holo:#3fd0ff;--warm:#ffb648;--ok:#38e08a;--bad:#ff5c5c}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px;line-height:1.45}
+  body{padding:10px 10px 20px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+  h1{font-size:15px;margin:0}
+  .sub{font-size:11px;color:var(--dim);margin:2px 0 8px}
+  .stage{background:radial-gradient(60% 60% at 50% 35%,#0e1a26,#05080c 75%);border:1px solid var(--line);border-radius:14px;
+    display:flex;align-items:center;justify-content:center;padding:10px;margin-bottom:8px}
+  canvas{display:block;width:100%;max-width:340px;height:auto;image-rendering:auto}
+  .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  button{background:#0e1a24;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;font-family:inherit}
+  button.sel{border-color:var(--holo);box-shadow:0 0 0 1px rgba(63,208,255,.35) inset}
+  button:disabled{opacity:.45}
+  .big{width:100%;padding:14px;font-size:15px;font-weight:600;background:radial-gradient(120% 120% at 50% 0%,#123a55,#0a1620);border-color:#1d3a4c}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:8px;font-size:12.5px}
+  .panel .k{font-size:10px;color:var(--dim)}
+  .panel .v{font-variant-numeric:tabular-nums}
+  pre{margin:0;background:#070d13;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:10.5px;line-height:1.5;
+    white-space:pre-wrap;word-break:break-word;max-height:30vh;overflow:auto;font-family:ui-monospace,Menlo,monospace;direction:rtl;text-align:right}
+  .warn{background:#241a08;border:1px solid #4a3410;color:#ffce7a;border-radius:10px;padding:7px 9px;font-size:11px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<h1>الفم مع الصوت</h1>
+<div class="sub">فتحة الفم من الصوت نفسه · موديل محلي MIT · من غير سيرفر ولا API</div>
+<div class="warn" id="warn">بيانات مش مقاسة لسه — دوس «شغّل» واقرأ الأرقام تحت.</div>
+
+<div class="stage"><canvas id="cv" width="680" height="420"></canvas></div>
+
+<div class="row" id="roles"></div>
+<button class="big" id="play">شغّل وحرّك الفم</button>
+
+<div class="panel">
+  <div class="k">المقاس</div>
+  <div class="v" id="out">—</div>
+</div>
+<pre id="json">—</pre>
+
+<script src="lipsync.js"></script>
+<script>
+(function(){
+  'use strict';
+  var LS = window.HallLipsync;
+  var cv = document.getElementById('cv'), g = cv.getContext('2d');
+  var roles = ['security','developer','orchestrator','analytics','researcher','learning','innovator','media','support'];
+  var AR = {security:'الأمن',developer:'المطوّر',orchestrator:'القائد',analytics:'التحليل',researcher:'البحث',
+            learning:'التعلّم',innovator:'الابتكار',media:'الإعلام',support:'الدعم'};
+  var sel = 'orchestrator';
+  var last = null;
+
+  document.getElementById('roles').innerHTML = roles.map(function(r){
+    return '<button data-r="'+r+'" class="'+(r===sel?'sel':'')+'">'+AR[r]+'</button>';
+  }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('#roles button'), function(b){
+    b.addEventListener('click', function(){
+      sel = b.getAttribute('data-r');
+      Array.prototype.forEach.call(document.querySelectorAll('#roles button'), function(x){ x.classList.remove('sel'); });
+      b.classList.add('sel');
+    });
+  });
+
+  // رسم وش مبسّط: فتحة الفم = open (0..1)
+  function draw(open){
+    var W = cv.width, H = cv.height;
+    g.clearRect(0,0,W,H);
+    var cx = W/2, cy = H/2;
+    // راس
+    var grad = g.createRadialGradient(cx, cy-40, 40, cx, cy, 250);
+    grad.addColorStop(0,'#12324a'); grad.addColorStop(1,'#071019');
+    g.fillStyle = grad;
+    g.beginPath(); g.ellipse(cx, cy, 210, 250, 0, 0, Math.PI*2); g.fill();
+    g.strokeStyle = 'rgba(63,208,255,.45)'; g.lineWidth = 3; g.stroke();
+    // عينين
+    g.fillStyle = '#3fd0ff';
+    [-70, 70].forEach(function(dx){
+      g.beginPath(); g.ellipse(cx+dx, cy-90, 26, 14, 0, 0, Math.PI*2); g.fill();
+    });
+    // فم
+    var w = 90 + 20*open;
+    var h = 6 + 90*open;
+    g.save();
+    g.translate(cx, cy+90);
+    g.beginPath();
+    g.moveTo(-w/2, 0);
+    g.quadraticCurveTo(0, -h*0.55, w/2, 0);
+    g.quadraticCurveTo(0, h*0.75, -w/2, 0);
+    g.closePath();
+    g.fillStyle = '#050a10';
+    g.fill();
+    g.strokeStyle = open > 0.35 ? 'rgba(255,182,72,.9)' : 'rgba(120,160,200,.6)';
+    g.lineWidth = 3;
+    g.stroke();
+    g.restore();
+  }
+  draw(0);
+
+  function pxDiff(a, b){
+    var d1 = a.getImageData(0,0,a.width,a.height).data;
+    var d2 = b.getImageData(0,0,b.width,b.height).data;
+    var n = 0;
+    for (var i = 0; i < d1.length; i += 4) {
+      if (Math.abs(d1[i]-d2[i]) + Math.abs(d1[i+1]-d2[i+1]) + Math.abs(d1[i+2]-d2[i+2]) > 24) n++;
+    }
+    return n;
+  }
+
+  document.getElementById('play').addEventListener('click', function(){
+    var btn = this;
+    btn.disabled = true;
+    document.getElementById('out').textContent = 'بحمّل الموديل ويحلّل…';
+    var t0 = performance.now();
+    LS.measure(sel).then(function(m){
+      last = m;
+      m.loadMs = Math.round(performance.now() - t0);
+      // فرق البكسل: فريم ساكت مقابل فريم بأقصى فتحة
+      draw(0);
+      var silent = document.createElement('canvas'); silent.width = cv.width; silent.height = cv.height;
+      silent.getContext('2d').drawImage(cv, 0, 0);
+      draw(m.maxOpen);
+      var speaking = document.createElement('canvas'); speaking.width = cv.width; speaking.height = cv.height;
+      speaking.getContext('2d').drawImage(cv, 0, 0);
+      m.pixelDiff = pxDiff(silent, speaking);
+      m.pixelTotal = cv.width * cv.height;
+      m.pixelDiffPct = Math.round(m.pixelDiff / m.pixelTotal * 1000) / 10;
+
+      document.getElementById('out').innerHTML =
+        'الدور: <b>'+AR[sel]+'</b> · مدة الصوت '+m.durationMs+' مللي<br>' +
+        'فريمات الموديل: '+m.frames+' · منها بصوت: '+m.voicedFrames+'<br>' +
+        'فتحة الفم: أدنى <b>'+m.minOpen+'</b> · أقصى <b>'+m.maxOpen+'</b> (المدى '+Math.round((m.maxOpen-m.minOpen)*100)/100+')<br>' +
+        'الفم اتغيّر '+m.openChanges+' مرة · نسبة التغيّر '+m.changeRate+'% من الفريمات<br>' +
+        'تأخير الصوت→الفم: <b>'+(m.latencyMs==null?'مش مقاس':m.latencyMs+' مللي')+'</b> · ارتباط '+(m.correlation==null?'—':m.correlation)+'<br>' +
+        'فرق البكسل ساكت↔متكلم: <b>'+m.pixelDiff+'</b> بكسل ('+m.pixelDiffPct+'%)<br>' +
+        'الموديل: '+Math.round(m.modelBytes/1024)+' كيلو · التحميل+التحليل '+m.loadMs+' مللي';
+      document.getElementById('json').textContent = JSON.stringify(m, null, 1);
+
+      // تشغيل الصوت مع تحريك الفم
+      return fetch('audio/'+sel+'.mp3').then(function(r){ return r.arrayBuffer(); }).then(function(buf){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        var ctx = new AC();
+        return new Promise(function(res){
+          ctx.decodeAudioData(buf, function(ab){
+            LS.analyze(ab).then(function(an){
+              var t0 = ctx.currentTime;
+              var src = ctx.createBufferSource(); src.buffer = ab; src.connect(ctx.destination);
+              var fi = 0, startWall = performance.now();
+              function frame(){
+                var t = performance.now() - startWall;
+                while (fi < an.track.length && an.track[fi].t <= t) fi++;
+                var o = fi < an.track.length ? an.track[fi].open : 0;
+                draw(o);
+                if (t < an.durationMs) requestAnimationFrame(frame); else draw(0);
+              }
+              src.start(); requestAnimationFrame(frame);
+              src.onended = function(){ res(); };
+            });
+          }, function(){ res(); });
+        });
+      });
+    }).catch(function(e){
+      document.getElementById('out').textContent = 'خطأ: ' + e.message;
+      document.getElementById('json').textContent = String(e && e.stack || e);
+    }).then(function(){
+      btn.disabled = false;
+    });
+  });
+
+  window.__lipsync = function(role){ return LS.measure(role || sel); };
+})();
+</script>
+</body>
+</html>
