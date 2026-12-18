@@ -160,8 +160,85 @@
     });
   }
 
+  /* ══════════════════════════════════════════════════════════════
+     السواقة: من الملف الصوتي لفتحة الفم على الشاشة
+     window.__voiceOpen = رقم 0..1 كل فريم — ده اللي hall.js بيقراه.
+     ══════════════════════════════════════════════════════════════ */
+  var DEFAULT_OFFSET_MS = 20;   // الفم يتأخر شعرة عن الصوت — أحسن من إنه يسبقه
+  var cache = {};               // roleId → track
+  var driver = { raf: 0, el: null, role: null, offsetMs: DEFAULT_OFFSET_MS };
+
+  function trackFor(roleId, opts) {
+    if (cache[roleId]) return Promise.resolve(cache[roleId]);
+    return fetchRoleAudio(roleId, opts && opts.base).then(decodeAudio).then(function (a) {
+      return analyze(a.buffer, opts).then(function (an) {
+        var env = envelope(a.buffer);
+        var lag = latencyMs(env, an.track);
+        // الإزاحة المقاسة + الإزاحة الافتراضية
+        var measured = lag ? lag.lag : 0;
+        var out = {
+          role: roleId,
+          track: an.track,
+          durationMs: an.durationMs,
+          measuredLagMs: measured,
+          correlation: lag ? Math.round(lag.r * 100) / 100 : null
+        };
+        try { a.ctx.close(); } catch (e) {}
+        cache[roleId] = out;
+        return out;
+      });
+    });
+  }
+
+  // فتحة الفم عند زمن الصوت t (مللي) — بيطبّق الإزاحة
+  function openAt(tr, tMs, offsetMs) {
+    var t = tMs - (offsetMs == null ? DEFAULT_OFFSET_MS : offsetMs);
+    if (t <= 0) return 0;
+    var idx = Math.round(t / 10);
+    if (idx >= tr.track.length) return 0;
+    return tr.track[idx] ? tr.track[idx].open : 0;
+  }
+
+  function drive(audioEl, roleId, opts) {
+    opts = opts || {};
+    stop();
+    driver.el = audioEl;
+    driver.role = roleId;
+    driver.offsetMs = opts.offsetMs == null ? DEFAULT_OFFSET_MS : opts.offsetMs;
+    global.__voiceOpen = 0;
+    trackFor(roleId, opts).then(function (tr) {
+      driver.track = tr;
+      var tick = function () {
+        if (!driver.el) return;
+        var ms = (driver.el.currentTime || 0) * 1000;
+        var o = openAt(tr, ms, driver.offsetMs);
+        global.__voiceOpen = o;
+        if (opts.onOpen) { try { opts.onOpen(o, ms); } catch (e) {} }
+        if (!driver.el.paused && !driver.el.ended) driver.raf = requestAnimationFrame(tick);
+        else { global.__voiceOpen = 0; }
+      };
+      tick();
+    }).catch(function (e) {
+      global.__voiceOpen = 0;
+      if (opts.onError) opts.onError(e);
+    });
+    return { role: roleId, offsetMs: driver.offsetMs };
+  }
+
+  function stop() {
+    if (driver.raf) cancelAnimationFrame(driver.raf);
+    driver.raf = 0; driver.el = null; driver.track = null;
+    global.__voiceOpen = 0;
+  }
+
   global.HallLipsync = {
-    version: '1.0.0',
+    version: '1.1.0',
+    DEFAULT_OFFSET_MS: DEFAULT_OFFSET_MS,
+    trackFor: trackFor,
+    openAt: openAt,
+    drive: drive,
+    stop: stop,
+    driver: driver,
     loadEngine: loadEngine,
     loadModel: loadModel,
     analyze: analyze,
