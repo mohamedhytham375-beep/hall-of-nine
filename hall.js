@@ -1469,6 +1469,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
            capped by the frame width at their depth, so no body can reach an edge */
         const halfV2 = Math.tan(camera.fov * Math.PI / 360);
         const aspect2 = VW / Math.max(VH, 1);
+        const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
         let R = 5.2, edgePx = 0;
         for (let it = 0; it < 3; it++) {
           edgePx = 0;
