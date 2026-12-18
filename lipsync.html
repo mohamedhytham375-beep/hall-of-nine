@@ -44,7 +44,7 @@
 </div>
 <pre id="json">—</pre>
 
-<script src="lipsync.js?v=1.0.1"></script>
+<script src="lipsync.js?v=1.0.2"></script>
 <script>
 (function(){
   'use strict';
@@ -103,8 +103,8 @@
   draw(0);
 
   function pxDiff(a, b){
-    var d1 = a.getImageData(0,0,a.width,a.height).data;
-    var d2 = b.getImageData(0,0,b.width,b.height).data;
+    var d1 = a.getContext('2d').getImageData(0,0,a.width,a.height).data;
+    var d2 = b.getContext('2d').getImageData(0,0,b.width,b.height).data;
     var n = 0;
     for (var i = 0; i < d1.length; i += 4) {
       if (Math.abs(d1[i]-d2[i]) + Math.abs(d1[i+1]-d2[i+1]) + Math.abs(d1[i+2]-d2[i+2]) > 24) n++;
