@@ -1478,7 +1478,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           const X = Math.max(0.55, halfWworld - 0.85);
           others.forEach((x, i2) => {
             const t = (i2 + 0.5) / others.length;                    // 0..1 across the hall
-            const nx = gp.x + (-X + 2 * X * t) * (i2 % 2 ? 0.92 : 1.0);
+            const side = t < 0.5 ? -1 : 1;
+            const u = t < 0.5 ? (0.5 - t) / 0.5 : (t - 0.5) / 0.5;   // 0 at the middle, 1 at the wings
+            const nx = gp.x + side * (0.32 * X + 0.68 * X * u) * (i2 % 2 ? 0.94 : 1.0);   // the hero keeps a clear gap
             const nz = gp.z - R * (1 + 0.17 * i2);                   // each one a step further back
             placeAt(x.key, nx, nz);
           });
