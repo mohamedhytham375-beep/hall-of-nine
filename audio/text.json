@@ -1,5 +1,5 @@
 {
- "note": "الجملة اللي في كل ملف = الجملة اللي بتتعرض. لو الملف اتغير، غيّر النص هنا.",
+ "note": "الملفات طبيعية — مفيش أي pitch-shift. reference_f0_hz من قياس main؛ measured_f0_hz_agent قياس تاني بـYIN وبيختلف على ٤ ملفات. التفريق بين الأصوات مش مقاس.",
  "roles": {
   "security": "أنا الأمن. القاعة تحت السيطرة.",
   "developer": "أنا المطوّر. الكود شغال.",
@@ -22,5 +22,38 @@
   "media": 266.7,
   "support": 226.4
  },
- "measured_note": "f0 مقاس بـYIN (وسيط النوافذ الصوتية) من ملف mp3 النهائي بعد فك الترميز. مش قيمة مكتوبة."
+ "measured_note": "f0 مقاس بـYIN (وسيط النوافذ الصوتية) من ملف mp3 النهائي بعد فك الترميز. مش قيمة مكتوبة.",
+ "voices": {
+  "security": "Charon",
+  "developer": "Achird",
+  "orchestrator": "Enceladus",
+  "analytics": "Puck",
+  "researcher": "Fenrir",
+  "learning": "Kore",
+  "innovator": "Despina",
+  "media": "Vindemiatrix",
+  "support": "Sulafat"
+ },
+ "reference_f0_hz": {
+  "security": 128.3,
+  "developer": 137.1,
+  "orchestrator": 142.9,
+  "analytics": 153.8,
+  "researcher": 166.1,
+  "learning": 171.4,
+  "innovator": 186.8,
+  "media": 206.9,
+  "support": 234.2
+ },
+ "measured_f0_hz_agent": {
+  "security": 94.9,
+  "developer": 140.4,
+  "orchestrator": 100.0,
+  "analytics": 176.5,
+  "researcher": 148.1,
+  "learning": 193.5,
+  "innovator": 282.4,
+  "media": 177.8,
+  "support": 228.6
+ }
 }
