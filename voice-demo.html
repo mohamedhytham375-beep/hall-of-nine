@@ -138,6 +138,7 @@
       <button class="b" id="tVoice">زمن الصوت</button>
       <button class="b needs" id="tRec">١٠ جمل</button>
       <button class="b needs" id="tTts">أصوات الكلام</button>
+      <button class="b" id="tFiles">أصوات الملفات</button>
       <button class="b" id="tCopy">انسخ النتايج</button>
       <button class="b" id="tReset">صفّر</button>
     </div>
@@ -150,7 +151,7 @@
   <button class="b" id="sim" style="height:56px;padding:0 12px;font-size:11px;line-height:1.25">تجربة<br>بدون مايك</button>
 </div>
 
-<script src="voice.js?v=1.1.2"></script>
+<script src="voice.js?v=1.2.0"></script>
 <script>
 (function(){
   'use strict';
@@ -159,11 +160,18 @@
   var sel = 'orchestrator';
   var listening = false;
   var micState = 'unknown';   // unknown | granted | denied
+  var audioCount = 0;
   var tapped = false;
 
   function setOut(t){ $('out').textContent = t; }
 
   /* ── حالة الجهاز: إيه الشغال وإيه الناقص، وليه ── */
+  function refreshAudio(){
+    if(!HV.probeAudio) return Promise.resolve(0);
+    return HV.probeAudio().then(function(n){ audioCount = n || 0; renderStatus(); return audioCount; })
+      .catch(function(){ audioCount = 0; renderStatus(); return 0; });
+  }
+
   function renderStatus(){
     var e = HV.env();
     var mic = micState === 'granted' ? ['ok','متاح']
@@ -175,7 +183,10 @@
       ['كلام', e.hasSpeechSynthesis ? (e.chosenVoice ? 'ok' : 'mid') : 'bad',
         !e.hasSpeechSynthesis ? 'المتصفح مابيدعموش'
         : (e.chosenVoice ? 'صوت عربي: ' + e.chosenVoice : 'مفيش صوت عربي على الجهاز — هتنطق نغمة هوية')],
-      ['لمسة', tapped ? 'ok' : 'mid', tapped ? 'حصلت — الصوت مسموح' : 'مفيش لمسة لسه — المتصفح هيمنع الصوت']
+      ['لمسة', tapped ? 'ok' : 'mid', tapped ? 'حصلت — الصوت مسموح' : 'مفيش لمسة لسه — المتصفح هيمنع الصوت'],
+      ['ملفات', audioCount > 0 ? 'ok' : 'bad',
+        audioCount > 0 ? audioCount + '/9 ملف صوت عربي حقيقي في audio/'
+                       : 'مفيش ملفات في audio/ — الشخصيات بتنطق بصوت الجهاز (أو نغمة الهوية)']
     ];
     $('status').innerHTML = '<div class="t">حالة الجهاز</div><ul>' + rows.map(function(r){
       return '<li><b>'+r[0]+'</b><span class="'+r[1]+'">'+r[2]+'</span></li>';
@@ -230,7 +241,10 @@
 
   function speakRole(roleId, text){
     talkGlow(roleId, true);
-    HV.speak(roleId, text).then(function(res){
+    var play = (HV.audioFiles && HV.audioFiles.available[roleId])
+      ? HV.playFile(roleId).catch(function(){ return HV.speak(roleId, text); })
+      : HV.speak(roleId, text);
+    play.then(function(res){
       talkGlow(roleId, false);
       if(!res.started){
         HV.playTag(roleId).catch(function(){});
@@ -314,6 +328,10 @@
     });
   });
 
+  HV.on('recog-error', function(e){
+    $('heard').textContent = 'السمع وقف: ' + e.code + ' — ' + e.ar;
+  });
+
   HV.on('body', function(b){
     talkGlow(b.role, true);
     setTimeout(function(){ talkGlow(b.role, false); }, 700);
@@ -366,6 +384,9 @@
       L.push('• بداية الصوت: ' + (ok ? 'متوسط ' + v.meanStartMs + ' مللي في ' + ok + '/9' : 'مش اشتغل على الجهاز ده'));
     }
 
+    if(audioCount > 0) L.push('• ملفات الصوت: ' + audioCount + '/9 — الشخصيات بتنطق ملفات عربية حقيقية.');
+    else L.push('• ملفات الصوت: 0/9 — مفيش ملفات في audio/، فالكلام بيرجع لصوت الجهاز.');
+
     L.push('');
     L.push('اللي مش مقاس على الجهاز ده:');
     if(!rec) L.push('• دقة التعرّف على ١٠ جمل — محتاجة مايك، وصوتك إنت. دوس «١٠ جمل».');
@@ -386,6 +407,8 @@
       ladder: window.__lastLadder || null,
       voiceLatency: window.__lastVoice || null,
       spokenF0: window.__lastTts || null,
+      fileF0: window.__lastFiles || null,
+      audioFiles: HV.audioFiles ? HV.audioFiles.available : null,
       recognize: window.__lastRec || null,
       metrics: HV.selfTest.summarize(),
       summaryAr: summaryAr()
@@ -486,6 +509,22 @@
     step();
   });
 
+  $('tFiles').addEventListener('click', function(){
+    setOut('بقرأ ملفات audio/ وأقيس f0 من الصوت نفسه…');
+    HV.selfTest.fileF0().then(function(r){
+      window.__lastFiles = r;
+      if(!r.rows.length){ setOut(r.note || 'مفيش ملفات في audio/ — لسه ما اتنزلتش.'); return; }
+      var lines = r.rows.map(function(x){
+        return x.role.padEnd(13) + ' مقاس ' + (x.measuredHz==null?'مش مقاس':x.measuredHz + ' هرتز') +
+          (x.windows? ' · ' + x.windows + ' نافذة' : '') + (x.error? ' · ' + x.error : '');
+      });
+      setOut('أصوات الملفات — مقاسة من الملف نفسه (من غير مايك)\n' + lines.join('\n') +
+        '\n\nمقاس: ' + r.measured + '/' + r.total +
+        (r.minGap ? '\nأقرب زوج: ' + r.minGap.pair + ' = ' + r.minGap.semitones + ' نصف تون' : '') +
+        '\nالمطلوب ≥ 2 → ' + (r.pass ? 'نجح' : (r.measured < 2 ? 'مش مقاس كفاية' : 'فشل')));
+    }).catch(function(e){ setOut('خطأ: ' + e.message); });
+  });
+
   $('tCopy').addEventListener('click', function(){
     var p = payload();
     var txt = JSON.stringify(p, null, 1);
@@ -495,7 +534,7 @@
 
   $('tReset').addEventListener('click', function(){
     HV.metrics.reset();
-    window.__lastAnalysis = window.__lastLadder = window.__lastVoice = window.__lastTts = window.__lastRec = null;
+    window.__lastAnalysis = window.__lastLadder = window.__lastVoice = window.__lastTts = window.__lastRec = window.__lastFiles = null;
     setOut('اتصفّر. لسه مفيش قياس.');
   });
 
@@ -504,6 +543,7 @@
   HV.setRole(sel);
   HV.refreshVoices();
   renderStatus();
+  refreshAudio();
   setTimeout(function(){ HV.refreshVoices(); renderStatus(); }, 800);
 
   window.__hv = HV;
