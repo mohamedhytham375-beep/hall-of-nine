@@ -299,7 +299,7 @@ const HOLO_FRAG = `
     float scan = smoothstep(0.42, 0.52, band) * step(0.18, fract(vP.y * 9.0 + uTime * 0.07));  // broken lines
     float glitch = step(0.985, fract(sin(floor(uTime * 9.0) + vP.y * 31.0) * 43758.5453));      // rare dropouts
     vec3 col = uColor * (0.35 + fres * 0.85) + vec3(0.06, 0.01, 0.01) * fres + vec3(0.01, 0.03, 0.09) * fres;
-    col += vec3(1.0, 0.22, 0.28) * scan * 0.22;          // red fringe
+    col += vec3(0.15, 0.35, 0.9) * scan * 0.18;          // red fringe
     col -= vec3(0.10, 0.18, 0.0) * scan * 0.12;          // blue/cyan separation
     float alpha = (0.035 + fres * 0.46 + scan * 0.10) * (1.0 - glitch * 0.75);
     gl_FragColor = vec4(col, alpha);
@@ -429,6 +429,62 @@ function makeRaymarch(color, steps) {
   return { quad, mat };
 }
 
+
+/* ---------- the reference robot: boxy torso, shoulder caps, visor, two eyes ---------- */
+function buildRefRobot(role, cfg) {
+  const G = new THREE.Group();
+  const K = 0.73;                              // spec sizes are for a 2.73 m stack; bring it to ~2.0 m
+  const mat = (hex, rough, metal) => new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: rough, metalness: metal });
+  const body = mat('#2a3340', 0.55, 0.35);
+  const trim = mat('#4a5568', 0.4, 0.6);
+  const dark = mat('#0b1018', 0.6, 0.2);
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w * K, h * K, d * K), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
+  const cyl = (r, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r * K, r * K, h * K, 14), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
+  const sph = (r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r * K, 16, 12), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
+
+  /* legs: foot 0.08 + shin 0.40 + thigh 0.42 -> pelvis at 0.90 */
+  [-1, 1].forEach((sg) => {
+    box(0.26, 0.08, 0.36, dark, sg * 0.17, 0.04, 0.06);          // foot
+    cyl(0.075, 0.40, trim, sg * 0.17, 0.28, 0);                    // shin
+    sph(0.10, trim, sg * 0.17, 0.50, 0);                           // knee
+    cyl(0.075, 0.42, body, sg * 0.17, 0.71, 0);                    // thigh
+  });
+  box(0.62, 0.28, 0.46, body, 0, 1.04, 0);                         // pelvis
+  const waist = new THREE.Mesh(new THREE.TorusGeometry(0.30 * K, 0.035 * K, 8, 26), trim);
+  waist.position.set(0, 1.20 * K, 0); waist.rotation.x = Math.PI / 2; G.add(waist);
+  box(0.92, 1.05, 0.55, body, 0, 1.78, 0);                         // torso 1.255..2.30
+  box(0.86, 0.02, 0.57, dark, 0, 1.78 + 0.35, 0);                  // chest split at 0.72 of the torso
+  box(0.30, 0.16, 0.02, trim, 0, 2.05, 0.28);                      // chest plate detail
+  [-1, 1].forEach((sg) => {
+    sph(0.20, trim, sg * 0.52, 2.16, 0);                           // shoulder caps, 0.06 proud
+    cyl(0.065, 0.34, body, sg * 0.56, 1.92, 0);                    // upper arm
+    sph(0.09, trim, sg * 0.56, 1.74, 0);                           // elbow
+    cyl(0.065, 0.30, trim, sg * 0.56, 1.57, 0.02);                 // forearm
+    sph(0.075, dark, sg * 0.56, 1.40, 0.04);                       // hand
+  });
+  cyl(0.10, 0.10, trim, 0, 2.35, 0);                               // neck
+  const headY = 2.60;
+  box(0.46, 0.40, 0.40, body, 0, headY, 0);                        // head
+  box(0.36, 0.18, 0.02, dark, 0, headY + 0.02, 0.20);              // visor
+  const eyes = [];
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
+  const rimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#3fb6ff'), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  [-1, 1].forEach((sg) => {
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.055 * K, 0.085 * K, 24), rimMat);
+    rim.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.212 * K); rim.userData.isFace = true; G.add(rim);
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.055 * K, 22), eyeMat);
+    eye.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.216 * K); eye.userData.isFace = true; G.add(eye);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.022 * K, 16), new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.9 }));
+    pupil.position.set(sg * 0.11 * K, (headY + 0.02) * K, 0.219 * K); pupil.userData.isFace = true; G.add(pupil);
+    eyes.push({ eye, socket: rim, side: sg, baseY: (headY + 0.02) * K });
+  });
+  cyl(0.012, 0.22, trim, 0.13, headY + 0.31, 0);                   // antenna
+  G.userData.eyes = eyes;
+  G.userData.topY = (headY + 0.28) * K;
+  G.userData.headR = 0.20 * K;
+  return G;
+}
+
 /* ---------- القاعة ---------- */
 export function identityGate(rows) {
   /* Identity = silhouette + colour. Two of the nine that read the same outline
@@ -529,6 +585,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0x0a1018
   });
   mirror.rotation.x = -Math.PI / 2;
+  mirror.visible = false;   // the reflection read as a second character
   mirror.position.y = 0;
   scene.add(mirror);
   // طبقة تظليل فوق الانعكاس: بتخفّفه مع البعد
@@ -817,7 +874,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       }));
     halo.rotation.x = -Math.PI / 2; halo.position.set(pos[0], 0.02, pos[1]); scene.add(halo);
 
-    const g = buildRobot(role, { scale: sc, prop: props[key] || {} });
+    const g = (key === 'orchestrator')
+      ? buildRefRobot(role, { scale: sc })
+      : buildRobot(role, { scale: sc, prop: props[key] || {} });
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
     if (g.userData.eyes) window.__eyes = g.userData.eyes;
     g.position.set(pos[0], 0.1, pos[1]);
@@ -860,15 +919,15 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       cone.position.set(pos[0], 1.2, pos[1]); scene.add(cone);
       const dustN = 320, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
       for (let i = 0; i < dustN; i++) {
-        const t = Math.random(), r = (0.08 + 0.7 * (1 - t)) * Math.sqrt(Math.random()), a = Math.random() * Math.PI * 2;
+        const a = Math.random() * Math.PI * 2, r = 0.85 * Math.sqrt(Math.random());
         dustPos[i * 3] = pos[0] + Math.cos(a) * r;
-        dustPos[i * 3 + 1] = 0.15 + t * 2.4;
+        dustPos[i * 3 + 1] = 0.05 + Math.random() * 2.0;
         dustPos[i * 3 + 2] = pos[1] + Math.sin(a) * r;
         dustSeed[i] = Math.random();
       }
       const dustGeo = new THREE.BufferGeometry();
       dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-      const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'),
+      const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: new THREE.Color('#4fb8ff'),
         size: 0.055, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
       scene.add(dust);
       window.__holo = { mat: holoMat, dust, dustSeed, baseY: pos[1], group: g, cloud, layers, phases, freqs };
@@ -926,7 +985,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     return { halfW: maxAbsX + 0.75, halfD: (maxZ - minZ) / 2 + 0.6 };   // character half-width + margin
   })();
   const baseDist = () => {
-    if (window.__duo) return (window.__duoCount === 1 ? 6.2 : 3.6);
+    if (window.__duo) return (window.__duoCount === 1 ? 4.3 : 3.6);
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
