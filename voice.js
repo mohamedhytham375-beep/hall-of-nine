@@ -375,6 +375,18 @@
   /* ══════════════════════════════════════════════════════════════
      8) السمع — SpeechRecognition
      ══════════════════════════════════════════════════════════════ */
+  var REC_ERRORS = {
+    'not-allowed': 'المتصفح رفض المايك — الإذن مرفوض، أو الصفحة مش https، أو مفيش لمسة حقيقية.',
+    'service-not-allowed': 'خدمة التعرّف مش مسموحة للصفحة دي.',
+    'no-speech': 'ماسمعش كلام. اتكلم أقرب للمايك وبصوت أعلى.',
+    'audio-capture': 'مفيش مايك متاح للمتصفح — جهاز تاني واخد المايك، أو المايك مش شغال.',
+    'network': 'التعرّف محتاج نت (كروم بيبعت الصوت لجوجل). النت وقع أو اتمنع.',
+    'aborted': 'الجلسة اتلغت — حصل stop() أو abort() قبل ما تنتهي.',
+    'language-not-supported': 'اللغة ar-EG مش مدعومة على الجهاز ده.',
+    'bad-grammar': 'خطأ في القواعد.',
+    'phrases-not-supported': 'الجُمل المسبقة مش مدعومة.'
+  };
+
   var RecCtor = global.SpeechRecognition || global.webkitSpeechRecognition;
   var rec = {
     supported: !!RecCtor,
@@ -449,10 +461,16 @@
 
       r.onerror = function (ev) {
         var err = ev.error || 'unknown';
-        if (err === 'no-speech' || err === 'aborted') { finish({ text: '', error: err, tSpeechEnd: tSpeakEnd, tFinal: now() }); return; }
+        var why = REC_ERRORS[err] || 'خطأ مش معروف من المتصفح: ' + err;
+        emit('recog-error', { code: err, ar: why });
+        if (err === 'no-speech' || err === 'aborted') {
+          finish({ text: '', error: err, arWhy: why, tSpeechEnd: tSpeakEnd, tFinal: now() });
+          return;
+        }
         rec.active = false;
         done = true;
-        reject(new Error('speech: ' + err));
+        var e2 = new Error('speech: ' + err); e2.code = err; e2.ar = why;
+        reject(e2);
       };
 
       r.onend = function () {
@@ -501,7 +519,24 @@
     return Math.max(0.1, Math.min(2, r.f0 / REF_HZ));
   }
 
+  var speakQueue = Promise.resolve();
+
+  // طابور: نطق واحد في المرة، ومن غير cancel() قبل كل نطق (ده اللي كان بيقطع ٧ من ٩)
   function speak(roleId, text, opts) {
+    var run = function () {
+      return speakOnce(roleId, text, opts).then(function (res) {
+        if (res && res.error === 'interrupted') {
+          return new Promise(function (r) { setTimeout(r, 150); })
+            .then(function () { return speakOnce(roleId, text, opts); });
+        }
+        return res;
+      });
+    };
+    speakQueue = speakQueue.then(run, run);
+    return speakQueue;
+  }
+
+  function speakOnce(roleId, text, opts) {
     opts = opts || {};
     return new Promise(function (resolve, reject) {
       if (!speech.supported) { reject(new Error('speechSynthesis مش موجود')); return; }
@@ -537,8 +572,8 @@
       };
 
       try {
-        global.speechSynthesis.cancel();
-        global.speechSynthesis.speak(u);
+        if (global.speechSynthesis.paused) global.speechSynthesis.resume();
+        global.speechSynthesis.speak(u);          // من غير cancel: الطابور هو اللي بينظّم
       } catch (e) { reject(e); }
     });
   }
@@ -658,6 +693,98 @@
   }
 
   /* ══════════════════════════════════════════════════════════════
+     10bis) ملفات صوت عربي حقيقية — مش TTS الجهاز
+     الملفات: audio/<role>.mp3 | .wav | .m4a | .ogg
+     الصفحة بتدوّر عليها لوحدها. مش موجودة = رجوع لـTTS.
+     ══════════════════════════════════════════════════════════════ */
+  var audioFiles = { base: 'audio/', available: {}, texts: {}, ready: false, probing: null };
+
+  function probeAudio() {
+    if (audioFiles.probing) return audioFiles.probing;
+    var exts = ['.mp3', '.wav', '.m4a', '.ogg'];
+    audioFiles.probing = Promise.all(ROLES.map(function (r) {
+      var i = 0;
+      function tryNext() {
+        if (i >= exts.length) { audioFiles.available[r.id] = null; return null; }
+        var url = audioFiles.base + r.id + exts[i++];
+        return fetch(url, { method: 'HEAD' }).then(function (res) {
+          if (res.ok) { audioFiles.available[r.id] = url; return url; }
+          return tryNext();
+        }).catch(tryNext);
+      }
+      return tryNext();
+    })).then(function () {
+      return fetch(audioFiles.base + 'text.json', { cache: 'no-cache' })
+        .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    }).then(function (txt) {
+      audioFiles.texts = (txt && txt.roles) || {};
+      audioFiles.ready = true;
+      var n = 0;
+      Object.keys(audioFiles.available).forEach(function (k) { if (audioFiles.available[k]) n++; });
+      emit('audio', { available: n, total: ROLES.length, files: audioFiles.available });
+      return n;
+    });
+    return audioFiles.probing;
+  }
+
+  function fileFor(roleId) { return audioFiles.available[roleId] || null; }
+
+  // اللي بيتقال = اللي مكتوب. لو الملف موجود، الجملة هي جملة الملف.
+  function spokenText(roleId, fallback) {
+    return audioFiles.texts[roleId] || fallback;
+  }
+
+  function playFile(roleId) {
+    var url = fileFor(roleId);
+    if (!url) return Promise.reject(new Error('مفيش ملف صوت للدور ده'));
+    return new Promise(function (resolve, reject) {
+      var a = new global.Audio(url);
+      a.preload = 'auto';
+      var t0 = now(), startMs = null;
+      a.onplaying = function () { if (startMs == null) startMs = now() - t0; emit('file', { role: roleId, state: 'start', startMs: r1(startMs) }); };
+      a.onended = function () { resolve({ started: true, mode: 'file', startMs: r1(startMs == null ? now() - t0 : startMs), totalMs: r1(now() - t0), src: url }); };
+      a.onerror = function () { reject(new Error('audio-error: ' + url)); };
+      var pr = a.play();
+      if (pr && pr.catch) pr.catch(function (e) { reject(new Error('audio-play: ' + (e && e.name || e))); });
+    });
+  }
+
+  // قياس f0 من الملف نفسه — من غير مايك
+  function measureFileF0(roleId, opts) {
+    opts = opts || {};
+    var url = fileFor(roleId);
+    if (!url) return Promise.reject(new Error('مفيش ملف لـ' + roleId));
+    var AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return Promise.reject(new Error('WebAudio مش موجود'));
+    return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+      var ctx = new AC();
+      return new Promise(function (res, rej) {
+        ctx.decodeAudioData(buf, res, function () { rej(new Error('decode فشل')); });
+      }).then(function (ab) {
+        var data = ab.getChannelData(0), sr = ab.sampleRate;
+        var win = Math.floor(sr * 0.06), hop = Math.floor(win / 2), out = [];
+        for (var i = 0; i + win < data.length; i += hop) {
+          var seg = data.subarray(i, i + win), e = 0;
+          for (var k = 0; k < seg.length; k++) e += seg[k] * seg[k];
+          if (Math.sqrt(e / seg.length) < 0.02) continue;
+          var f = acfF0(seg, sr, 70, 500);
+          if (f) out.push(f);
+        }
+        try { ctx.close(); } catch (e) {}
+        out.sort(function (x, y) { return x - y; });
+        var med = out.length ? out[Math.floor(out.length / 2)] : null;
+        return {
+          role: roleId, src: url,
+          measuredHz: med == null ? null : Math.round(med * 10) / 10,
+          windows: out.length,
+          p25: out.length ? Math.round(out[Math.floor(out.length * 0.25)] * 10) / 10 : null,
+          p75: out.length ? Math.round(out[Math.floor(out.length * 0.75)] * 10) / 10 : null
+        };
+      });
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════════
      11) العقل المحلي — قواعد لكل دور
      ══════════════════════════════════════════════════════════════ */
   var INTENTS = [
@@ -690,6 +817,10 @@
 
   function localAnswer(text, roleId) {
     var role = ROLE_BY_ID[roleId] || ROLES[0];
+    // لو فيه ملف صوت للدور، اللي بيتقال هو جملة الملف — عشان المكتوب = المسموع
+    if (fileFor(role.id) && audioFiles.texts[role.id]) {
+      return { text: audioFiles.texts[role.id], intent: detect(text), role: role.id, fromFile: true };
+    }
     if (!text || !text.trim()) {
       return { text: role.bank.unknown[0], intent: 'empty', role: role.id };
     }
@@ -764,13 +895,18 @@
         var text = out.text || '';
         var tSpeakCall = now();
         metrics.brainMs.push(tSpeakCall - tSpeechEnd);
-        return speak(role, text).then(function (res) {
+        // ملف عربي حقيقي لو موجود، وإلا TTS الجهاز
+        var play = fileFor(role)
+          ? playFile(role).then(function (res) { return res; }).catch(function () { return speak(role, text); })
+          : speak(role, text);
+        return play.then(function (res) {
           // تلات أرقام منفصلة: كودنا، محرّك الجهاز، والمجموع
           var voiceCallMs = (res.tCall != null) ? (res.tCall - tSpeechEnd) : null;
           var voiceMs = (res.tStartAbs != null) ? (res.tStartAbs - tSpeechEnd) : null;
           if (voiceCallMs != null) metrics.voiceCallMs.push(voiceCallMs);
           if (voiceMs != null) metrics.voiceMs.push(voiceMs);
           var rec2 = {
+            mode: res.mode || 'tts',
             heard: transcript.text,
             intent: out.intent,
             reply: text,
@@ -909,6 +1045,25 @@
       });
     },
 
+    /* ج٣) أصوات الملفات — من غير مايك */
+    fileF0: function () {
+      var withFiles = ROLES.filter(function (r) { return !!fileFor(r.id); });
+      if (!withFiles.length) {
+        return Promise.resolve({ rows: [], measured: 0, minGap: null, pass: false, note: 'مفيش ملفات صوت في audio/' });
+      }
+      return Promise.all(withFiles.map(function (r) { return measureFileF0(r.id).catch(function (e) { return { role: r.id, measuredHz: null, error: e.message }; }); }))
+        .then(function (rows) {
+          var got = rows.filter(function (x) { return x.measuredHz; }).sort(function (a, b) { return a.measuredHz - b.measuredHz; });
+          var minGap = null;
+          for (var i = 1; i < got.length; i++) {
+            var st = semitones(got[i - 1].measuredHz, got[i].measuredHz);
+            if (!minGap || st < minGap.semitones) minGap = { pair: got[i - 1].role + '→' + got[i].role, semitones: r2(st) };
+          }
+          return { rows: rows, measured: got.length, total: ROLES.length, minGap: minGap,
+                   pass: !!(minGap && minGap.semitones >= SEMITONE_MIN) };
+        });
+    },
+
     /* د) دقة التعرّف — جملة واحدة في المرة */
     recognizeOne: function (expected) {
       return listen({ lang: 'ar-EG' }).then(function (tr) {
@@ -969,6 +1124,10 @@
     refreshVoices: refreshVoices,
     measureVoicePrint: measureVoicePrint,
     measureSpokenF0: measureSpokenF0,
+    measureFileF0: measureFileF0,
+    probeAudio: probeAudio,
+    playFile: playFile,
+    audioFiles: audioFiles,
     renderVoicePrint: renderVoicePrint,
     acfF0: acfF0,
     levSim: levSim,
