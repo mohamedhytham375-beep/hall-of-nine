@@ -1438,8 +1438,15 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         const gp = new THREE.Vector3(); sel.group.getWorldPosition(gp);
         let d = (extent * VH) / (2 * tanV * usable * 0.90);
         let cy = (headTop + labY) / 2 - (VH / 2 - usable / 2) * (2 * d * tanV / VH);
+        /* a short frame gets a raised camera, so the base ring reads as a ring and not a line */
+        const elev = VH < 430 ? 0.22 : 0.0;
+        if (VH < 430) {
+          if (mk && mk.el) mk.el.style.fontSize = '11px';
+          if (selEl) { selEl.style.transform = 'scale(0.86)'; selEl.style.transformOrigin = 'bottom center'; }
+          if (h2) h2.style.fontSize = '11px';
+        }
         for (let it = 0; it < 3; it++) {
-          camera.position.set(gp.x, cy, gp.z + d);
+          camera.position.set(gp.x, cy + Math.sin(elev) * d, gp.z + Math.cos(elev) * d);
           camera.lookAt(gp.x, cy, gp.z);
           camera.updateMatrixWorld(true);
           const pT = new THREE.Vector3(gp.x, headTop, gp.z).project(camera);
@@ -1449,7 +1456,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           d *= span / (usable * 0.90);
           cy -= ((yT + yB) / 2 - usable / 2) * (extent / span);
         }
-        const want = new THREE.Vector3(gp.x, cy, gp.z + d);
+        const want = new THREE.Vector3(gp.x, cy + Math.sin(elev) * d, gp.z + Math.cos(elev) * d);
         camera.position.lerp(want, 0.22);            // smooth, not a cut
         camera.lookAt(gp.x, cy, gp.z);
         camera.updateMatrixWorld(true);
