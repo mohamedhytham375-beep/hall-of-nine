@@ -442,8 +442,8 @@ void main(){
   float a = radians(uAxis);                            // axis offset, degrees
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
-  float w = 0.046 * asym;                              // fixed width, narrower than the eye (0.055)
-  float h = 0.006 + 0.060 * uOpen;                     // the opening grows vertically: 2 px closed, 13 px open
+  float w = 0.150 * asym;                              // fixed width, wide enough to read at this framing
+  float h = 0.008 + 0.052 * uOpen;                     // the opening grows vertically
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
   float rim  = smoothstep(1.10, 1.00, d) - smoothstep(0.99, 0.88, d);   // lit from the edge that stayed
@@ -1405,15 +1405,38 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     if (FOCUS_MODE) {
       const sel = (window.__robotGroups || [])[window.__mobIdx || 0];
       if (sel) {
+        /* safe area: the selector, the label and a 24 px breath are subtracted first,
+           then head-top .. label-anchor is fitted inside what is left */
+        const VW = container.clientWidth || 1, VH = container.clientHeight || 1;
+        const selEl = document.getElementById('sel');
+        const selH = selEl ? selEl.offsetHeight : 0;
+        const mk = marks.find((m) => m.key === sel.key);
+        const labH = mk ? (mk.el.offsetHeight || 34) : 34;
+        const SAFE = selH + labH + 24;
+        const usable = Math.max(140, VH - SAFE);
         const bb = new THREE.Box3().setFromObject(sel.group);
-        const hh2 = Math.max(0.6, bb.max.y - bb.min.y);
-        const d = hh2 * 1.95;                        // the body takes >= 55% of the frame height
-        const tp = new THREE.Vector3();
-        sel.group.getWorldPosition(tp);
-        tp.y += hh2 * 0.52;
-        const want = new THREE.Vector3(tp.x, tp.y + hh2 * 0.04, tp.z + d);
-        camera.position.lerp(want, 0.12);            // smooth, not a cut
-        camera.lookAt(tp.x, tp.y, tp.z);
+        const headTop = bb.max.y;
+        const labY = -0.42;
+        const extent = Math.max(0.9, headTop - labY);
+        const tanV = Math.tan((camera.fov * Math.PI / 180) / 2);
+        const gp = new THREE.Vector3(); sel.group.getWorldPosition(gp);
+        let d = (extent * VH) / (2 * tanV * usable * 0.90);
+        let cy = (headTop + labY) / 2 - (VH / 2 - usable / 2) * (2 * d * tanV / VH);
+        for (let it = 0; it < 3; it++) {
+          camera.position.set(gp.x, cy, gp.z + d);
+          camera.lookAt(gp.x, cy, gp.z);
+          camera.updateMatrixWorld(true);
+          const pT = new THREE.Vector3(gp.x, headTop, gp.z).project(camera);
+          const pB = new THREE.Vector3(gp.x, labY, gp.z).project(camera);
+          const yT = (-pT.y * 0.5 + 0.5) * VH, yB = (-pB.y * 0.5 + 0.5) * VH;
+          const span = Math.max(1, yB - yT);
+          d *= span / (usable * 0.90);
+          cy -= ((yT + yB) / 2 - usable / 2) * (extent / span);
+        }
+        const want = new THREE.Vector3(gp.x, cy, gp.z + d);
+        camera.position.lerp(want, 0.22);            // smooth, not a cut
+        camera.lookAt(gp.x, cy, gp.z);
+        window.__fit = { safeBottom: SAFE, selH, labH, usable, dist: +d.toFixed(3), cy: +cy.toFixed(3), vh: VH };
       }
     } else if (CAMFACE) {
       /* a real close camera, honoured inside the loop so it does not snap back */
