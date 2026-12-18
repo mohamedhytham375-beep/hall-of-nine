@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var ENGINE_URL = 'lipsync/lipsync-engine.js';
+  var ENGINE_URL = './lipsync/lipsync-engine.js';
   var MODEL_URL = 'lipsync/viseme-model.bin';
 
   // id → فتحة الفم. الأرقام من تعريف الموديل نفسه:
