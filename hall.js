@@ -714,11 +714,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
   FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
   if (MOBILE_MODE) {
-    HIDDEN_ON_MOBILE.forEach((k) => { delete layout[k]; });
-    /* on a portrait phone the horizontal fit sets the distance, so the row is tight:
-       five characters in a 2.1 m wide cluster instead of an 8.6 m line */
-    Object.assign(layout, { media: [-0.42, 0.85], learning: [0.42, 0.85], security: [-0.42, -0.55],
-                            developer: [0.42, -0.55], orchestrator: [0, 0.15] });
+    /* one character fills the phone; the rest stand 4 m apart, reached by a swipe */
+    SLOT.forEach((k, i) => { layout[k] = [(i - 4) * 4.0, 0]; });
+    window.__mobIdx = 0;
+    window.__mobKeys = SLOT.slice();
   }
   BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -2.6]; });
   const scales = {
@@ -976,7 +975,6 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   robots.forEach((role) => {
     if (duoParam && !shown.includes(role)) return;
     const key = role.agent_id.split('.')[1];
-    if (MOBILE_MODE && HIDDEN_ON_MOBILE.includes(key)) return;   // off-frame on a phone, not stacked
     const pos = layout[key] || [0, 0];
     const sc = scales[key] || 1;
     const alive = role.runtime_status === 'ACTIVE' || role.runtime_status === 'DEGRADED';
@@ -1004,7 +1002,6 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
 
     const spec = Object.assign({}, ROBOT_SPECS[key] || ROBOT_SPECS.support);
     if (key === 'orchestrator' && sc) spec.scale = (spec.scale || 1) * sc;
-    if (MOBILE_MODE) spec.scale = (spec.scale || 1) * 1.15;   // a phone screen is small; the body has to fill it
     const g = buildRobot(spec);
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
     window.__eyesAll = window.__eyesAll || {};
@@ -1102,7 +1099,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     labelLayer.appendChild(el);
 
     const topY = (g.userData && g.userData.topY) ? g.userData.topY : 1.42 * sc;
-    marks.push({ el, pos: new THREE.Vector3(pos[0], topY + 0.34, pos[1]) });
+    marks.push({ el, pos: new THREE.Vector3(pos[0], topY + 0.34, pos[1]), key });
   });
 
   /* ---------- كاميرا ---------- */
@@ -1170,6 +1167,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     pointers.delete(e.pointerId);
     if (pointers.size === 0) dragging = false;
     if (pointers.size < 2) pinch0 = 0;
+    if (MOBILE_MODE && Math.abs(e.clientX - lastX) > 40) {
+      const n = (window.__mobKeys || []).length;
+      window.__mobIdx = Math.max(0, Math.min(n - 1, (window.__mobIdx || 0) + (e.clientX < lastX ? 1 : -1)));
+    }
   };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
@@ -1392,7 +1393,17 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
     dist += (targetDist - dist) * 0.1;
-    if (CAMFACE) {
+    if (MOBILE_MODE) {
+      const sel = (window.__robotGroups || [])[window.__mobIdx || 0];
+      if (sel) {
+        const tp = new THREE.Vector3();
+        sel.group.getWorldPosition(tp);
+        tp.y += 1.10;
+        const want = new THREE.Vector3(tp.x, tp.y + 0.18, tp.z + 3.55);
+        camera.position.lerp(want, 0.10);            // smooth, not a cut
+        camera.lookAt(tp.x, tp.y, tp.z);
+      }
+    } else if (CAMFACE) {
       /* a real close camera, honoured inside the loop so it does not snap back */
       const gf = (window.__robotGroups || [])[0];
       if (gf) {
@@ -1410,6 +1421,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const w = container.clientWidth, h = container.clientHeight;
     const placed = [];
     for (const m of marks) {
+      if (MOBILE_MODE && m.key !== (window.__mobKeys || [])[window.__mobIdx || 0]) { m.el.style.display = 'none'; continue; }
       v.copy(m.pos).project(camera);
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const show = v.z < 1 && x > -70 && x < w + 70;
