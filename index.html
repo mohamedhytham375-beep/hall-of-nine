@@ -40,7 +40,31 @@ recordOpen();
 const data = await (await fetch('./robots.json')).json();
 window.__hall = mountHall({ container: document.getElementById('c'), labelLayer: document.getElementById('l'),
                             robots: data.robots, onPick(agentId){ recordTouch(agentId); const k=String(agentId).split('.')[1]; if (window.__press) window.__press(k); if (window.__playVoice) window.__playVoice(k); } });
+/* ---- the selector: nine names, one character on stage ---- */
+(function(){
+  const bar = document.createElement('div'); bar.id = 'sel';
+  bar.style.cssText = 'position:absolute;left:0;right:0;bottom:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;z-index:9;padding:0 8px';
+  window.__selBar = bar;
+  document.body.appendChild(bar);
+  window.__buildSel = function (roles) {
+    bar.innerHTML = '';
+    roles.forEach(function (r, i) {
+      const b = document.createElement('button');
+      b.textContent = r.role_ar; b.dataset.i = i;
+      b.style.cssText = 'font:11px system-ui,Tahoma;padding:6px 9px;border-radius:9px;border:1px solid rgba(110,150,220,.35);background:rgba(8,12,22,.72);color:#dfe9ff;cursor:pointer';
+      b.onclick = function () { window.__mobIdx = i; };
+      bar.appendChild(b);
+    });
+  };
+  window.__markSel = function () {
+    [...bar.children].forEach(function (b, i) {
+      b.style.borderColor = (i === (window.__mobIdx || 0)) ? 'rgba(150,220,255,.95)' : 'rgba(110,150,220,.35)';
+      b.style.background = (i === (window.__mobIdx || 0)) ? 'rgba(20,50,80,.9)' : 'rgba(8,12,22,.72)';
+    });
+  };
+})();
 try { window.__motion = attachMotion({ techniques: { roll: true, float: true, beat: true } }); } catch (e) { console.warn('motion-kit', e); }
+try { window.__buildSel && window.__buildSel(data.robots); setInterval(() => window.__markSel && window.__markSel(), 300); } catch (e) {}
 /* ---- lipsync: the voice drives uOpen, delayed 20 ms so the mouth never leads the sound ---- */
 window.__voiceOpen = 0; window.__voiceDelayMs = 20;
 window.__playVoice = async function (key) {
