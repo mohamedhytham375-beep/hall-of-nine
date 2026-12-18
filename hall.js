@@ -1290,7 +1290,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const lp = laughPulse(tSec, rawDt);
       const freq = lp.freq, pulse = lp.pulse;
       window.__mouthFreq = freq;
-      U.uOpen.value = L * pulse;
+      /* the voice leads when it is playing; the laugh is the floor, not a second writer */
+      const voice = (window.__voiceOpen || 0);
+      U.uOpen.value = Math.max(L * pulse, voice);
       U.uTime.value = tSec;
       U.uAsym.value = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(tSec * 0.70));      // 6-10%
       U.uAxis.value = 4 + 4 * (0.5 + 0.5 * Math.sin(tSec * 0.53));            // 4-8 degrees
