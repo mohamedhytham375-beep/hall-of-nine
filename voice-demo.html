@@ -16,8 +16,8 @@
   body{padding:10px 10px 96px;max-width:100vw;overflow-x:hidden}
   h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px}
   .sub{font-size:11px;color:var(--dim);margin-top:2px}
-  header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
-  .chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  header{margin-bottom:8px}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
   .chip{font-size:9.5px;padding:2px 6px;border-radius:20px;border:1px solid var(--line);
     background:var(--panel);color:var(--dim);white-space:nowrap}
   .chip.on{color:var(--ok);border-color:#1d3a2c}
@@ -44,12 +44,13 @@
   .card .fig i:nth-child(4){animation-delay:.24s}.card .fig i:nth-child(5){animation-delay:.32s}
   @keyframes eq{from{height:5px}to{height:22px}}
 
-  .log{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;
-    min-height:74px;font-size:12.5px}
-  .log .lbl{font-size:9.5px;color:var(--dim);margin-bottom:2px}
-  .log .heard{color:var(--warm)}
-  .log .rep{margin-top:6px;color:var(--ink)}
-  .log .num{color:var(--dim);font-size:10.5px;margin-top:4px;font-variant-numeric:tabular-nums}
+  .log{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin-bottom:8px;
+    font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start}
+  .log .lbl{font-size:10px;color:var(--dim);padding-top:2px;white-space:nowrap}
+  .log .heard{color:var(--warm);word-break:break-word}
+  .log .rep{color:var(--ink);word-break:break-word}
+  .log .num{grid-column:1/-1;color:var(--dim);font-size:10.5px;margin-top:5px;
+    font-variant-numeric:tabular-nums;border-top:1px solid var(--line);padding-top:5px}
 
   .micwrap{position:fixed;inset-inline:0;bottom:0;padding:8px 10px 12px;background:
     linear-gradient(180deg,rgba(5,8,12,0),rgba(5,8,12,.96) 40%);display:flex;gap:8px;align-items:center}
@@ -112,7 +113,7 @@
 <div class="log">
   <div class="lbl">سمعت</div>
   <div class="heard" id="heard">—</div>
-  <div class="lbl" style="margin-top:6px">ردّ</div>
+  <div class="lbl">ردّ</div>
   <div class="rep" id="reply">—</div>
   <div class="num" id="num">—</div>
 </div>
@@ -136,6 +137,7 @@
 
 <div class="micwrap">
   <button class="mic" id="mic"><span class="icon"></span><span id="micTxt">اضغط واتكلم</span></button>
+  <button class="b" id="sim" style="height:56px;padding:0 12px;font-size:11px;line-height:1.25">تجربة<br>بدون مايك</button>
 </div>
 
 <script src="voice.js"></script>
@@ -206,14 +208,18 @@
     talkGlow(roleId, true);
     HV.speak(roleId, text).then(function(res){
       talkGlow(roleId, false);
-      $('num').textContent = 'صوت: بداية ' + (res.startMs==null?'—':Math.round(res.startMs)+' مللي') +
+      if(!res.started){
+        HV.playTag(roleId).catch(function(){});
+        $('num').textContent = 'الصوت مش متاح هنا (' + (res.error||'no-voice') +
+          ') · شغّلت نغمة الهوية ' + HV.roleById(roleId).f0.toFixed(1) + ' هرتز';
+        return res;
+      }
+      $('num').textContent = 'صوت: بداية ' + Math.round(res.startMs) + ' مللي' +
         ' · مدة ' + (res.totalMs==null?'—':Math.round(res.totalMs)+' مللي') +
         ' · pitch ' + (res.pitch!=null?res.pitch.toFixed(2):'—');
       return res;
-    }).catch(function(e){ talkGlow(roleId,false); log('خطأ صوت: '+e.message); });
+    }).catch(function(e){ talkGlow(roleId,false); $('num').textContent='خطأ صوت: '+e.message; });
   }
-
-  function log(t){ $('reply').textContent = t; }
 
   /* ── الحضور ── */
   var pres = { rms:0, f0:null, cost:null };
@@ -246,7 +252,8 @@
       $('heard').textContent = res.heard;
       $('reply').textContent = res.reply;
       $('num').textContent = 'STT ' + res.sttMs + ' مللي · جسم ' + res.bodyMs +
-        ' مللي · صوت ' + res.voiceMs + ' مللي';
+        ' مللي · استدعاء الصوت ' + (res.voiceCallMs==null?'—':res.voiceCallMs) +
+        ' مللي · أول صوت ' + (res.voiceMs==null?'مش متاح':res.voiceMs+' مللي');
     }).catch(function(e){
       listening = false;
       $('mic').classList.remove('rec');
@@ -259,6 +266,18 @@
     // لازم تفاعل مستخدم قبل getUserMedia و SpeechRecognition على الموبايل
     HV.presence.start().catch(function(){ /* المايك ممكن يكون مقفول — السمع لوحده بيشتغل */ });
     startListen();
+  });
+
+  $('sim').addEventListener('click', function(){
+    HV.presence.start().catch(function(){});
+    var lines = ['يا أمن إيه أخبار القاعة','مين إنت','شكرا يا جماعة','مش سامعك قول تاني','يلا بينا نبدأ'];
+    var t = lines[Math.floor(Math.random()*lines.length)];
+    $('heard').textContent = t + ' (محاكاة)';
+    HV.react({ text: t, tSpeechEnd: performance.now(), sttMs: 0 }).then(function(r){
+      $('reply').textContent = r.reply;
+      $('num').textContent = 'جسم ' + r.bodyMs + ' مللي · استدعاء الصوت ' + (r.voiceCallMs==null?'—':r.voiceCallMs) +
+        ' مللي · أول صوت ' + (r.voiceMs==null? 'مش متاح' : r.voiceMs + ' مللي');
+    });
   });
 
   HV.on('body', function(b){
