@@ -1507,13 +1507,13 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             let top = x.group; while (top.parent && top.parent !== scene) top = top.parent;
             top.visible = vis;
             if (narrow && vis) dimGroup(x.group, 0.55);              // behind the hero: 55% brightness
+            if (vis) {                                               // a hidden body cannot touch an edge
+              const bb2 = new THREE.Box3().setFromObject(x.group);
+              corners[0].set(bb2.min.x, bb2.max.y, bb2.min.z); corners[1].set(bb2.max.x, bb2.max.y, bb2.min.z);
+              corners[2].set(bb2.min.x, bb2.min.y, bb2.min.z); corners[3].set(bb2.max.x, bb2.min.y, bb2.min.z);
+              for (const v of corners) { v.project(camera); edgePx = Math.max(edgePx, Math.abs(v.x) * VW * 0.5); }
+            }
           });
-          for (const x of others) {
-            const bb2 = new THREE.Box3().setFromObject(x.group);
-            corners[0].set(bb2.min.x, bb2.max.y, bb2.min.z); corners[1].set(bb2.max.x, bb2.max.y, bb2.min.z);
-            corners[2].set(bb2.min.x, bb2.min.y, bb2.min.z); corners[3].set(bb2.max.x, bb2.min.y, bb2.min.z);
-            for (const v of corners) { v.project(camera); edgePx = Math.max(edgePx, Math.abs(v.x) * VW * 0.5); }
-          }
           if (edgePx < VW * 0.5 - 24) break;
           R *= 1.6;
         }
