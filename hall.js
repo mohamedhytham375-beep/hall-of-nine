@@ -109,7 +109,7 @@ function glowTexture(hex) {
 }
 
 /* ---------- روبوت من primitives ---------- */
-function buildRobot(role, cfg) {
+function buildLegacyRobot(role, cfg) {
   /* SHAPE CONTRACT v4 — nine radical forms, not humanoids. Each form has its own
      height/width ratio; the frame is one fixed camera, no cropping. */
   const FORMS = {
@@ -456,73 +456,127 @@ void main(){
   gl_FragColor = vec4(col, alpha);
 }`;
 
-function buildRefRobot(role, cfg) {
+/* ---------- one parametric builder, nine specs: same hardware, different body ---------- */
+const ROBOT_SPECS = {
+  orchestrator: { scale: 1.00, leg: [0.40, 0.42], legR: 0.075, foot: [0.26, 0.08, 0.36],
+    pelvis: [0.62, 0.28, 0.46], torso: [0.92, 1.05, 0.55], taper: 1.00,
+    shoulder: [0.20, 0.52], armR: [0.065, 0.065], arm: 0.34, head: [0.46, 0.40, 0.40],
+    headShape: 'box', neck: 0.10, antenna: 'rod', visor: [0.36, 0.18], plate: [0.30, 0.16] },
+  researcher:  { scale: 0.99, leg: [0.52, 0.50], legR: 0.060, foot: [0.22, 0.07, 0.30],
+    pelvis: [0.52, 0.24, 0.40], torso: [0.66, 1.02, 0.42], taper: 1.18,
+    shoulder: [0.15, 0.38], armR: [0.052, 0.052], arm: 0.38, head: [0.38, 0.46, 0.36],
+    headShape: 'box', neck: 0.12, antenna: 'rod', visor: [0.30, 0.20], plate: [0.20, 0.26] },
+  developer:   { scale: 1.02, leg: [0.34, 0.36], legR: 0.090, foot: [0.30, 0.10, 0.40],
+    pelvis: [0.72, 0.30, 0.52], torso: [1.02, 0.92, 0.62], taper: 0.86,
+    shoulder: [0.24, 0.58], armR: [0.078, 0.078], arm: 0.30, head: [0.52, 0.36, 0.44],
+    headShape: 'box', neck: 0.08, antenna: 'plate', visor: [0.40, 0.16], plate: [0.44, 0.12] },
+  innovator:   { scale: 1.00, leg: [0.44, 0.44], legR: 0.070, foot: [0.24, 0.08, 0.34],
+    pelvis: [0.56, 0.26, 0.44], torso: [0.80, 1.10, 0.50], taper: 1.30,
+    shoulder: [0.17, 0.46], armR: [0.058, 0.058], arm: 0.36, head: [0.42, 0.42, 0.42],
+    headShape: 'sphere', neck: 0.09, antenna: 'double', visor: [0.34, 0.18], plate: null },
+  media:       { scale: 1.01, leg: [0.32, 0.34], legR: 0.082, foot: [0.28, 0.09, 0.38],
+    pelvis: [0.66, 0.26, 0.48], torso: [0.98, 0.96, 0.58], taper: 1.10,
+    shoulder: [0.26, 0.60], armR: [0.070, 0.070], arm: 0.32, head: [0.54, 0.44, 0.46],
+    headShape: 'box', neck: 0.08, antenna: 'double', visor: [0.42, 0.20], plate: [0.34, 0.18] },
+  security:    { scale: 1.03, leg: [0.38, 0.38], legR: 0.095, foot: [0.32, 0.10, 0.42],
+    pelvis: [0.78, 0.32, 0.54], torso: [1.06, 1.00, 0.66], taper: 0.92,
+    shoulder: [0.28, 0.62], armR: [0.082, 0.082], arm: 0.32, head: [0.40, 0.34, 0.42],
+    headShape: 'box', neck: 0.07, antenna: 'plate', visor: [0.36, 0.22], plate: [0.50, 0.20] },
+  analytics:   { scale: 1.00, leg: [0.48, 0.46], legR: 0.058, foot: [0.20, 0.07, 0.32],
+    pelvis: [0.48, 0.22, 0.38], torso: [0.62, 1.06, 0.40], taper: 1.42,
+    shoulder: [0.13, 0.36], armR: [0.048, 0.048], arm: 0.44, head: [0.30, 0.50, 0.32],
+    headShape: 'box', neck: 0.14, antenna: 'rod', visor: [0.24, 0.22], plate: [0.16, 0.30] },
+  learning:    { scale: 1.00, leg: [0.42, 0.40], legR: 0.072, foot: [0.26, 0.08, 0.36],
+    pelvis: [0.60, 0.28, 0.46], torso: [0.86, 1.00, 0.54], taper: 1.06,
+    shoulder: [0.22, 0.50], armR: [0.062, 0.062], arm: 0.34, head: [0.44, 0.44, 0.44],
+    headShape: 'sphere', neck: 0.10, antenna: 'rod', visor: [0.34, 0.20], plate: [0.26, 0.20] },
+  support:     { scale: 0.97, leg: [0.30, 0.32], legR: 0.086, foot: [0.30, 0.10, 0.40],
+    pelvis: [0.74, 0.30, 0.52], torso: [0.94, 0.84, 0.60], taper: 1.16,
+    shoulder: [0.20, 0.56], armR: [0.072, 0.072], arm: 0.26, head: [0.50, 0.36, 0.42],
+    headShape: 'sphere', neck: 0.08, antenna: 'none', visor: [0.38, 0.16], plate: null },
+};
+
+function buildRobot(spec) {
   const G = new THREE.Group();
-  const K = 0.73;                              // spec sizes are for a 2.73 m stack; bring it to ~2.0 m
+  const K = 0.73 * (spec.scale || 1);           // spec sizes are for a 2.73 m stack; bring it to ~2.0 m
   const mat = (hex, rough, metal) => new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: rough, metalness: metal });
   const body = mat('#2a3340', 0.55, 0.35);
   const trim = mat('#4a5568', 0.4, 0.6);
   const dark = mat('#0b1018', 0.6, 0.2);
+  const pelvisMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#1b2330'), roughness: 1.0, metalness: 0.0 });
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w * K, h * K, d * K), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
   const cyl = (r, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r * K, r * K, h * K, 14), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
   const sph = (r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r * K, 16, 12), m); o.position.set(x * K, y * K, z * K); G.add(o); return o; };
 
-  /* legs: foot 0.08 + shin 0.40 + thigh 0.42 -> pelvis at 0.90 */
+  const [shin, thigh] = spec.leg, footH = spec.foot[1];
+  const legX = spec.pelvis[0] * 0.27;
+  const pelvisY = footH + shin + thigh + spec.pelvis[1] / 2;
+  const torsoBottom = footH + shin + thigh + spec.pelvis[1];
+  const torsoY = torsoBottom + spec.torso[1] / 2;
+  const headY = torsoBottom + spec.torso[1] + spec.neck + spec.head[1] / 2;
+
   [-1, 1].forEach((sg) => {
-    box(0.26, 0.08, 0.36, dark, sg * 0.17, 0.04, 0.06);          // foot
-    cyl(0.075, 0.40, trim, sg * 0.17, 0.28, 0);                    // shin
-    sph(0.10, trim, sg * 0.17, 0.50, 0);                           // knee
-    cyl(0.075, 0.42, body, sg * 0.17, 0.71, 0);                    // thigh
+    box(spec.foot[0], footH, spec.foot[2], dark, sg * legX, footH / 2, spec.foot[2] * 0.16);
+    cyl(spec.legR, shin, trim, sg * legX, footH + shin / 2, 0);
+    sph(spec.legR * 1.33, trim, sg * legX, footH + shin, 0);
+    cyl(spec.legR, thigh, body, sg * legX, footH + shin + thigh / 2, 0);
   });
-  const pelvisMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#1b2330'), roughness: 1.0, metalness: 0.0 });
-  box(0.62, 0.28, 0.46, pelvisMat, 0, 1.04, 0);                     // pelvis: matte, its top face was catching the spot
-  const waistMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#123a55'), transparent: true, opacity: 0.55, depthWrite: false });
-  const waist = new THREE.Mesh(new THREE.TorusGeometry(0.30 * K, 0.035 * K, 8, 26), waistMat);
-  waist.position.set(0, 1.20 * K, 0); waist.rotation.x = Math.PI / 2; waist.visible = false; G.add(waist);
-  box(0.92, 1.05, 0.55, body, 0, 1.78, 0);                         // torso 1.255..2.30
-  box(0.86, 0.02, 0.57, dark, 0, 1.78 + 0.35, 0);                  // chest split at 0.72 of the torso
-  box(0.30, 0.16, 0.02, trim, 0, 2.05, 0.28);                      // chest plate detail
+  box(spec.pelvis[0], spec.pelvis[1], spec.pelvis[2], pelvisMat, 0, pelvisY, 0);
+  box(spec.torso[0], spec.torso[1], spec.torso[2], body, 0, torsoY, 0);
+  if (spec.taper !== 1) {
+    const tw = spec.torso[0] * spec.taper, th = spec.torso[1] * 0.42;
+    box(tw, th, spec.torso[2] * 0.96, body, 0, torsoY + spec.torso[1] * 0.29, 0);
+  }
+  box(spec.torso[0] * 0.94, 0.02, spec.torso[2] * 1.03, dark, 0, torsoY + spec.torso[1] * 0.33, 0);
+  if (spec.plate) box(spec.plate[0], spec.plate[1], 0.02, trim, 0, torsoY + spec.torso[1] * 0.26, spec.torso[2] * 0.51);
+  const shY = torsoY + spec.torso[1] * 0.36;
   [-1, 1].forEach((sg) => {
-    sph(0.20, trim, sg * 0.52, 2.16, 0);                           // shoulder caps, 0.06 proud
-    cyl(0.065, 0.34, body, sg * 0.56, 1.92, 0);                    // upper arm
-    sph(0.09, trim, sg * 0.56, 1.74, 0);                           // elbow
-    cyl(0.065, 0.30, trim, sg * 0.56, 1.57, 0.02);                 // forearm
-    sph(0.075, dark, sg * 0.56, 1.40, 0.04);                       // hand
+    sph(spec.shoulder[0], trim, sg * spec.shoulder[1], shY, 0);
+    cyl(spec.armR[0], spec.arm, body, sg * (spec.shoulder[1] + 0.04), shY - spec.arm * 0.70, 0);
+    sph(spec.armR[0] * 1.38, trim, sg * (spec.shoulder[1] + 0.04), shY - spec.arm * 1.24, 0);
+    cyl(spec.armR[1], spec.arm * 0.88, trim, sg * (spec.shoulder[1] + 0.04), shY - spec.arm * 1.74, 0.02);
+    sph(spec.armR[1] * 1.15, dark, sg * (spec.shoulder[1] + 0.04), shY - spec.arm * 2.24, 0.04);
   });
-  cyl(0.10, 0.10, trim, 0, 2.35, 0);                               // neck
-  const headY = 2.60;
-  box(0.46, 0.40, 0.40, body, 0, headY, 0);                        // head
-  box(0.36, 0.18, 0.02, dark, 0, headY + 0.02, 0.20);              // visor
+  cyl(0.10, spec.neck, trim, 0, torsoBottom + spec.torso[1] + spec.neck / 2, 0);
+  const hw = spec.head[0], hh = spec.head[1], hd = spec.head[2];
+  if (spec.headShape === 'sphere') {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), body);
+    o.scale.set(hw / 2 * K, hh / 2 * K, hd / 2 * K); o.position.set(0, headY * K, 0); G.add(o);
+  } else {
+    box(hw, hh, hd, body, 0, headY, 0);
+  }
+  box(spec.visor[0], spec.visor[1], 0.02, dark, 0, headY + hh * 0.05, hd * 0.50);
   const eyes = [];
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
   const rimMat = new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const eyeY = headY + hh * 0.05, eyeZ = hd * 0.50 + 0.006;
   [-1, 1].forEach((sg) => {
     const rimG = new THREE.RingGeometry(1, 1.35, 32); rimG.scale(0.055 * K, 0.039 * K, 1);
     const rim = new THREE.Mesh(rimG, rimMat);
-    rim.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.212 * K); rim.userData.isFace = true; G.add(rim);
-    const eyeG = new THREE.CircleGeometry(1, 32); eyeG.scale(0.055 * K, 0.039 * K, 1);   // 1.4:1 lens, not a circle
+    rim.position.set(sg * 0.12 * K, eyeY * K, (eyeZ - 0.004) * K); rim.userData.isFace = true; G.add(rim);
+    const eyeG = new THREE.CircleGeometry(1, 32); eyeG.scale(0.055 * K, 0.039 * K, 1);
     const eye = new THREE.Mesh(eyeG, eyeMat);
-    eye.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.216 * K); eye.userData.isFace = true; G.add(eye);
+    eye.position.set(sg * 0.12 * K, eyeY * K, eyeZ * K); eye.userData.isFace = true; G.add(eye);
     const pupG = new THREE.CircleGeometry(1, 20); pupG.scale(0.020 * K, 0.014 * K, 1);
     const pupil = new THREE.Mesh(pupG, new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.85 }));
-    pupil.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.220 * K); pupil.userData.isFace = true; G.add(pupil);
-    eyes.push({ eye, socket: rim, side: sg, baseX: sg * 0.12 * K, baseY: (headY + 0.02) * K });
+    pupil.position.set(sg * 0.12 * K, eyeY * K, (eyeZ + 0.004) * K); pupil.userData.isFace = true; G.add(pupil);
+    eyes.push({ eye, socket: rim, side: sg, baseX: sg * 0.12 * K, baseY: eyeY * K });
   });
-  /* mouth: not a drawn line. An opening that retracts and separates, its rim lit from the
-     points that did not move. One buffer (uOpen) opens it; everything else is derived. */
   const mouthMat = new THREE.ShaderMaterial({
     uniforms: { uOpen: { value: 0 }, uTime: { value: 0 }, uAsym: { value: 0.08 },
                 uAxis: { value: 6 }, uColor: { value: new THREE.Color('#dff2ff') } },
     vertexShader: MOUTH_VERT, fragmentShader: MOUTH_FRAG,
     transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.13), mouthMat);
-  mouth.position.set(0, (headY - 0.145) * K, 0.224 * K);
+  mouth.position.set(0, (headY - hh * 0.36) * K, (eyeZ + 0.008) * K);
   mouth.userData.isFace = true; G.add(mouth);
   G.userData.mouth = mouth;
-  cyl(0.012, 0.22, trim, 0, headY + 0.31, 0);                      // antenna on the centre line
+  if (spec.antenna === 'rod') cyl(0.012, 0.22, trim, 0, headY + hh * 0.775, 0);
+  if (spec.antenna === 'double') { [-1, 1].forEach((sg) => cyl(0.010, 0.16, trim, sg * 0.09, headY + hh * 0.70, 0)); }
+  if (spec.antenna === 'plate') box(0.10, 0.16, 0.03, trim, 0, headY + hh * 0.70, 0);
   G.userData.eyes = eyes;
-  G.userData.topY = (headY + 0.60) * K;
-  G.userData.headR = 0.20 * K;
+  G.userData.topY = (headY + hh * 0.5) * K;
+  G.userData.headR = hw / 2 * K;
   return G;
 }
 
@@ -928,9 +982,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       }));
     halo.rotation.x = -Math.PI / 2; halo.position.set(pos[0], 0.02, pos[1]); scene.add(halo);
 
-    const g = (key === 'orchestrator')
-      ? buildRefRobot(role, { scale: sc })
-      : buildRobot(role, { scale: sc, prop: props[key] || {} });
+    const spec = Object.assign({}, ROBOT_SPECS[key] || ROBOT_SPECS.support);
+    if (key === 'orchestrator' && sc) spec.scale = (spec.scale || 1) * sc;
+    const g = buildRobot(spec);
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
     if (g.userData.eyes) window.__eyes = g.userData.eyes;
     if (g.userData.mouth) window.__mouth = g.userData.mouth;
