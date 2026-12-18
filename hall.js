@@ -1052,7 +1052,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.78, 2.5, 28, 1, true),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'), transparent: true,
           opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      cone.position.set(pos[0], 1.2, pos[1]); scene.add(cone);
+      cone.position.set(pos[0], 1.2, pos[1]);
+      cone.userData.stageDim = true;                       // the grey wedge: off in the focus view
+      scene.add(cone);
       const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = new Float32Array(dustN);
       for (let i = 0; i < dustN; i++) {
         const a = Math.random() * Math.PI * 2, r = 0.85 * Math.sqrt(Math.random());
@@ -1503,7 +1505,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             const col = narrow ? 0 : Math.floor(i2 / 2);
             const rr = R * (1 + (narrow ? 0.62 : 0.85) * row);
             const halfRow = (d + rr) * halfV2 * aspect2 * 0.90;
-            const XR = Math.max(0.4, halfRow - (narrow ? 0.52 : 0.62));
+            const XR = Math.max(0.4, halfRow - (narrow ? 0.95 : 0.80));
             const side = narrow ? (i2 % 2 ? 1 : -1) : (col % 2 ? 1 : -1);
             const u = narrow ? (0.45 + 0.55 * Math.min(1, row / 3))
                              : (perRow > 2 ? Math.floor(col / 2) / (perRow / 2 - 1) : 1);
@@ -1514,6 +1516,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             let top = x.group; while (top.parent && top.parent !== scene) top = top.parent;
             top.visible = vis;
             if (narrow && vis) dimGroup(x.group, 0.55);              // behind the hero: 55% brightness
+            for (let ci = 0; ci < scene.children.length; ci++) {
+              const o = scene.children[ci];
+              if (o.userData && o.userData.stageDim && o.userData.stageKey === x.key) o.visible = false;
+            }
             if (vis) {                                               // a hidden body cannot touch an edge
               const bb2 = new THREE.Box3().setFromObject(x.group);
               corners[0].set(bb2.min.x, bb2.max.y, bb2.min.z); corners[1].set(bb2.max.x, bb2.max.y, bb2.min.z);
