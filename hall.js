@@ -1458,6 +1458,15 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
           d *= span / (usable * 0.90);
           cy -= ((yT + yB) / 2 - usable / 2) * (extent / span);
         }
+        /* the hero's own disc goes under the hero, and its label anchor follows the hero */
+        for (let ci = 0; ci < scene.children.length; ci++) {
+          const o = scene.children[ci];
+          if (!o.userData || o.userData.stageKey !== sel.key) continue;
+          o.position.x = o.userData.stageBase.x + (gp.x - o.userData.baseX);
+          o.position.z = o.userData.stageBase.z + (gp.z - o.userData.baseZ);
+          if (o.userData.stageDim) o.visible = false;
+        }
+        window.__heroX = gp.x; window.__heroZ = gp.z;
         const want = new THREE.Vector3(gp.x, cy + Math.sin(elev) * d, gp.z + Math.cos(elev) * d);
         camera.position.lerp(want, 0.22);            // smooth, not a cut
         camera.lookAt(gp.x, cy, gp.z);
@@ -1518,7 +1527,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             if (narrow && vis) dimGroup(x.group, 0.55);              // behind the hero: 55% brightness
             for (let ci = 0; ci < scene.children.length; ci++) {
               const o = scene.children[ci];
-              if (o.userData && o.userData.stageDim && o.userData.stageKey === x.key) o.visible = false;
+              if (!o.userData || o.userData.stageKey !== x.key) continue;
+              if (o.userData.stageDim) o.visible = false;         // the cone and the bright planes stay off
+              else if (!vis) o.visible = false;                   // a hidden body keeps no disc in the frame
             }
             if (vis) {                                               // a hidden body cannot touch an edge
               const bb2 = new THREE.Box3().setFromObject(x.group);
@@ -1553,7 +1564,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     for (const m of marks) {
       const selKey = ((window.__robotGroups || [])[window.__mobIdx || 0] || {}).key;
       if (FOCUS_MODE && m.key !== selKey) { m.el.style.display = 'none'; continue; }
-      v.copy(m.pos).project(camera);
+      if (FOCUS_MODE && window.__heroX !== undefined) v.set(window.__heroX, -0.42, window.__heroZ);
+      else v.copy(m.pos);
+      v.project(camera);
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const show = v.z < 1 && x > -70 && x < w + 70;
       if (show) placed.push({ el: m.el, x, y });
