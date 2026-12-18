@@ -769,9 +769,16 @@
     return new Promise(function (resolve, reject) {
       var a = new global.Audio(url);
       a.preload = 'auto';
+      // الفم يمشي مع الصوت — lipsync.js لو محمّل
+      if (global.HallLipsync && global.HallLipsync.drive) {
+        try { global.HallLipsync.drive(a, roleId); } catch (e) {}
+      }
       var t0 = now(), startMs = null;
       a.onplaying = function () { if (startMs == null) startMs = now() - t0; emit('file', { role: roleId, state: 'start', startMs: r1(startMs) }); };
-      a.onended = function () { resolve({ started: true, mode: 'file', startMs: r1(startMs == null ? now() - t0 : startMs), totalMs: r1(now() - t0), src: url }); };
+      a.onended = function () {
+        if (global.HallLipsync && global.HallLipsync.stop) { try { global.HallLipsync.stop(); } catch (e) {} }
+        resolve({ started: true, mode: 'file', startMs: r1(startMs == null ? now() - t0 : startMs), totalMs: r1(now() - t0), src: url });
+      };
       a.onerror = function () { reject(new Error('audio-error: ' + url)); };
       var pr = a.play();
       if (pr && pr.catch) pr.catch(function (e) { reject(new Error('audio-play: ' + (e && e.name || e))); });
