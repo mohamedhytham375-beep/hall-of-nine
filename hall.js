@@ -717,8 +717,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const COL_L = ['security', 'analytics', 'learning', 'support'];
   const COL_R = ['media', 'developer', 'innovator', 'researcher'];
   layout.orchestrator = [0, 0.9];
-  COL_L.forEach((k, i) => { layout[k] = [-2.45, -1.2 - i * 2.4]; });
-  COL_R.forEach((k, i) => { layout[k] = [2.45, -1.2 - i * 2.4]; });
+  COL_L.forEach((k, i) => { layout[k] = [-3.30, -1.0 - i * 2.6]; });
+  COL_R.forEach((k, i) => { layout[k] = [3.30, -2.3 - i * 2.6]; });   // staggered: no shoulder-to-shoulder
   if (MOBILE_MODE) {
     /* one character fills the phone; the rest stand 4 m apart, reached by a swipe */
     SLOT.forEach((k, i) => { layout[k] = [(i - 4) * 4.0, 0]; });
@@ -1104,7 +1104,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     labelLayer.appendChild(el);
 
     const topY = (g.userData && g.userData.topY) ? g.userData.topY : 1.42 * sc;
-    marks.push({ el, pos: new THREE.Vector3(pos[0], topY + 0.34, pos[1]), key });
+    marks.push({ el, pos: new THREE.Vector3(pos[0], 0.02, pos[1]), key, foot: true });
   });
 
   /* ---------- كاميرا ---------- */
@@ -1125,7 +1125,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
     const halfH = halfV * a;
     if (MOBILE_MODE) return Math.max(hallExtent.halfW / halfH, 1.30 / halfV) * 1.05;
-    return 11.4;                                 // the measured procession distance
+    return 9.0;                                  // nearest character >= 25% of the frame height, measured
   };
 
   const composer = new EffectComposer(renderer);
@@ -1441,17 +1441,17 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const put = [];
     for (const p of placed) {
       const wEl = p.el.offsetWidth || 92, hEl = p.el.offsetHeight || 34;
-      let y = p.y;
+      let y = p.y, x = p.x;
       for (let k = 0; k < 30; k++) {
-        const hit = put.find((q) => Math.abs(q.x - p.x) < (q.w + wEl) / 2 + 4 &&
+        const hit = put.find((q) => Math.abs(q.x - x) < (q.w + wEl) / 2 + 4 &&
                                      Math.abs(q.y - y) < (q.h + hEl) / 2 + 3);
         if (!hit) break;
-        y = hit.y - (hit.h + hEl) / 2 - 4;
+        x = hit.x + (hit.w + wEl) / 2 + 6;      // slide sideways, never stack into the sky
       }
-      put.push({ x: p.x, y, w: wEl, h: hEl });
+      put.push({ x, y, w: wEl, h: hEl });
       p.el.style.display = 'flex';
-      const cx = Math.max(42, Math.min(w - 42, p.x));
-      p.el.style.transform = 'translate(-50%,-100%) translate(' + cx.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+      const cx = Math.max(42, Math.min(w - 42, x));
+      p.el.style.transform = 'translate(-50%,-50%) translate(' + cx.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
     }
     composer.render();
   }
