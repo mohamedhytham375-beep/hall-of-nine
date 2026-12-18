@@ -237,23 +237,34 @@ function buildRobot(role, cfg) {
       const hand = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.85, 10, 8), shell2);
       hand.position.set(sgn * bodyW * 0.72, shY - bodyH * 0.47, bodyW * 0.10); G.add(hand);
     });
+    /* a chest plate and a waist band: cheap geometry, big "robot" read */
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.72, bodyH * 0.20, bodyW * 0.16), shell2);
+    chest.position.set(0, botY + bodyH * 0.70, bodyW * 0.44); G.add(chest);
+    const waist = new THREE.Mesh(new THREE.TorusGeometry(bodyW * 0.42, bodyW * 0.045, 8, 26), neonSoft);
+    waist.position.set(0, botY + bodyH * 0.46, 0); waist.rotation.x = Math.PI / 2; G.add(waist);
     const headR = Math.max(bodyW * 0.30, 0.11), neckH = bodyH * 0.06;
     const neck = new THREE.Mesh(seg(headR * 0.38, neckH), shell2);
     neck.position.set(0, topY + neckH / 2, 0); G.add(neck);
     const headY = topY + neckH + headR * 0.92;
     const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 20, 14), shell);
     head.position.set(0, headY, 0); G.add(head);
-    /* the face: a ring plus a lens, and the brightest element on the whole character */
+    /* two eyes, not one lens: the expression lives here, the body stays simple */
     const faceMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(role.accent || '#7fd0ff'),
       transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.62, 28), faceMat);
-    lens.position.set(0, headY, headR * 0.92); lens.userData.isFace = true; G.add(lens);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(headR * 0.66, headR * 0.07, 10, 34), faceMat);
-    ring.position.set(0, headY, headR * 0.90); ring.userData.isFace = true; G.add(ring);
-    const iris = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95,
-        blending: THREE.AdditiveBlending, depthWrite: false }));
-    iris.position.set(0, headY, headR * 0.99); iris.userData.isFace = true; G.add(iris);
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96,
+      blending: THREE.AdditiveBlending, depthWrite: false });
+    const eyes = [];
+    [-1, 1].forEach((sgn) => {
+      const socket = new THREE.Mesh(new THREE.RingGeometry(headR * 0.30, headR * 0.44, 26), faceMat);
+      socket.position.set(sgn * headR * 0.46, headY, headR * 1.00);
+      socket.userData.isFace = true; G.add(socket);
+      const eye = new THREE.Mesh(new THREE.CircleGeometry(headR * 0.29, 24), whiteMat);
+      eye.position.set(sgn * headR * 0.46, headY, headR * 1.03);
+      eye.userData.isFace = true; G.add(eye);
+      eyes.push({ socket, eye, side: sgn, baseX: sgn * headR * 0.46, baseY: headY });
+    });
+    G.userData.eyes = eyes;
+    G.userData.headY = headY; G.userData.headR = headR;
     const ant = new THREE.Mesh(seg(headR * 0.045, headR * 0.9), shell2);
     ant.position.set(headR * 0.42, headY + headR * 0.95, 0); G.add(ant);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.09, 8, 6), neon);
@@ -808,6 +819,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
 
     const g = buildRobot(role, { scale: sc, prop: props[key] || {} });
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
+    if (g.userData.eyes) window.__eyes = g.userData.eyes;
     g.position.set(pos[0], 0.1, pos[1]);
     if (key === 'security') g.rotation.y = 0.12;
     if (key === 'support') g.rotation.y = -0.12;
@@ -1018,6 +1030,23 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         if (a > cu.dur) { delete cues[r.key]; applyDim(r.key, r.group, 1); }
         else applyDim(r.key, r.group, 1 - cu.ratio * Math.sin(Math.PI * (a / cu.dur)));  // brightness ratio
       }
+    }
+    if (window.__eyes && window.__pad && window.__pad.orchestrator) {
+      const b = window.__pad.orchestrator;
+      b.tick(Date.now());
+      const P = (b.P + 1) / 2, A = (b.A + 1) / 2, Dd = b.D;
+      const open = 0.45 + 0.55 * P;                      // P -> eyelid opening
+      const tilt = Dd * 0.45;                            // D -> eye tilt
+      const blinkPeriod = 5.5 - 3.5 * A;                 // A -> blink rate
+      const ph = (tSec % blinkPeriod) / blinkPeriod;
+      const blink = ph < 0.06 ? Math.max(0.08, 1 - Math.abs(ph - 0.03) / 0.03) : 1;
+      window.__eyes.forEach((e) => {
+        e.eye.scale.y = open * blink;
+        e.socket.scale.y = open * blink;
+        e.eye.rotation.z = tilt; e.socket.rotation.z = tilt;
+        e.eye.position.y = e.baseY - Math.abs(tilt) * 0.03;
+        e.socket.position.y = e.eye.position.y;
+      });
     }
     if (window.__ray) {
       const R0 = window.__ray;
