@@ -442,7 +442,7 @@ void main(){
   float a = radians(uAxis);                            // axis offset, degrees
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
-  float w = (0.052 + 0.030 * uOpen) * asym;            // the corners retract, never wider than the eye
+  float w = (0.036 + 0.020 * uOpen) * asym;            // the corners retract, always narrower than the eye
   float h = 0.0035 + 0.042 * uOpen;                    // the lips separate
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
@@ -576,6 +576,7 @@ function buildRobot(spec) {
   if (spec.antenna === 'plate') box(0.10, 0.16, 0.03, trim, 0, headY + hh * 0.70, 0);
   G.userData.eyes = eyes;
   G.userData.topY = (headY + hh * 0.5) * K;
+  G.userData.headY = headY * K;
   G.userData.headR = hw / 2 * K;
   return G;
 }
@@ -707,9 +708,12 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const SLOT = ['media', 'analytics', 'security', 'researcher', 'orchestrator',
                 'innovator', 'developer', 'support', 'learning'];
   const layout = {};
+  const MOBILE_MODE = (typeof innerWidth === 'number' ? innerWidth : 1024) < 620 || new URLSearchParams(location.search).get('m') === '1';
+  const HIDDEN_ON_MOBILE = ['analytics', 'researcher', 'innovator', 'support'];
   const FRONT_ROW = ['media', 'security', 'orchestrator', 'developer', 'learning'];
   const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
   FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
+  if (MOBILE_MODE) HIDDEN_ON_MOBILE.forEach((k) => { delete layout[k]; });   // five, close enough to read
   BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -3.7]; });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
@@ -941,6 +945,13 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   window.addEventListener('pointermove', (e) => {
     window.__ptrMove(e.clientX, e.clientY);
   }, { passive: true });
+  window.addEventListener('pointerdown', (e) => {
+    window.__ptrMove(e.clientX, e.clientY);          // a tap on a phone has no hover
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches && e.touches[0];
+    if (t) window.__ptrMove(t.clientX, t.clientY);
+  }, { passive: true });
 
   const duoParam = new URLSearchParams(location.search).get('duo');
   const shown = duoParam
@@ -959,6 +970,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   robots.forEach((role) => {
     if (duoParam && !shown.includes(role)) return;
     const key = role.agent_id.split('.')[1];
+    if (MOBILE_MODE && HIDDEN_ON_MOBILE.includes(key)) return;   // off-frame on a phone, not stacked
     const pos = layout[key] || [0, 0];
     const sc = scales[key] || 1;
     const alive = role.runtime_status === 'ACTIVE' || role.runtime_status === 'DEGRADED';
@@ -1247,8 +1259,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         if (idleMs <= 10000) gOrch.group.rotation.z = 0;         // zero tilt in the default state
         if (idleMs > 10000) {
           const k = (idleMs - 10000) / 1000;
-          gOrch.group.rotation.z = Math.sin(tSec * 0.9) * 0.02;   // absolute and symmetric, never accumulated
-          window.__idleAction = { at: Date.now(), tilt: +(Math.sin(tSec * 0.9) * 0.02).toFixed(3), seconds: +k.toFixed(1) };
+          gOrch.group.rotation.z = Math.sin(tSec * 0.9) * 0.085;   // absolute and symmetric, never accumulated, big enough to measure
+          window.__idleAction = { at: Date.now(), tilt: +(Math.sin(tSec * 0.9) * 0.085).toFixed(3), seconds: +k.toFixed(1) };
         }
       }
     }
@@ -1375,8 +1387,14 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     dist += (targetDist - dist) * 0.1;
     if (CAMFACE) {
       /* a real close camera, honoured inside the loop so it does not snap back */
-      camera.position.set(0, 2.74, 0.62);
-      camera.lookAt(0, 2.72, 0);
+      const gf = (window.__robotGroups || [])[0];
+      if (gf) {
+        const hp = new THREE.Vector3();
+        gf.group.getWorldPosition(hp);
+        hp.y += (gf.group.userData.headY || 1.85);
+        camera.position.set(hp.x, hp.y + 0.03, hp.z + 0.70);
+        camera.lookAt(hp.x, hp.y, hp.z);
+      } else { camera.position.set(0, 2.20, 0.70); camera.lookAt(0, 2.20, 0); }
     } else {
       camera.position.set(Math.sin(yaw) * dist, 1.65 + pitch * 3.0, Math.cos(yaw) * dist);
       camera.lookAt(0, 1.30, -0.6);
