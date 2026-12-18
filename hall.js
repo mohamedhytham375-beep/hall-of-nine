@@ -442,8 +442,8 @@ void main(){
   float a = radians(uAxis);                            // axis offset, degrees
   p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
   float asym = p.x > 0.0 ? (1.0 + uAsym) : (1.0 - uAsym * 0.35);   // 6-10% one-sided
-  float w = (0.072 + 0.062 * uOpen) * asym;            // the corners retract
-  float h = 0.0035 + 0.040 * uOpen;                    // the lips separate, wide not round
+  float w = (0.052 + 0.030 * uOpen) * asym;            // the corners retract, never wider than the eye
+  float h = 0.0035 + 0.042 * uOpen;                    // the lips separate
   float d = length(vec2(p.x / w, p.y / h));
   float hole = smoothstep(1.0, 0.90, d);               // the opening
   float rim  = smoothstep(1.10, 1.00, d) - smoothstep(0.99, 0.88, d);   // lit from the edge that stayed
@@ -710,7 +710,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const FRONT_ROW = ['media', 'security', 'orchestrator', 'developer', 'learning'];
   const BACK_ROW = ['analytics', 'researcher', 'innovator', 'support'];
   FRONT_ROW.forEach((k, i) => { layout[k] = [(i - 2) * ARC_STEP, 0.6]; });
-  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP, -3.0]; });
+  BACK_ROW.forEach((k, i) => { layout[k] = [(i - 1.5) * ARC_STEP * 1.78, -3.7]; });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
     security: 1.16, analytics: 1.0, learning: 0.97, support: 0.84, orchestrator: 1.34
@@ -988,7 +988,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     if (key === 'orchestrator' && sc) spec.scale = (spec.scale || 1) * sc;
     const g = buildRobot(spec);
     (window.__robotGroups = window.__robotGroups || []).push({ key, group: g, accent: role.accent, state: role.runtime_status });
-    if (g.userData.eyes) window.__eyes = g.userData.eyes;
+    window.__eyesAll = window.__eyesAll || {};
+    if (g.userData.eyes) window.__eyesAll[key] = g.userData.eyes;
+    if (key === 'orchestrator' && g.userData.eyes) window.__eyes = g.userData.eyes;   // not the last one built
     if (g.userData.mouth) window.__mouth = g.userData.mouth;
     g.position.set(pos[0], 0.1, pos[1]);
     if (key === 'security') g.rotation.y = 0.12;
@@ -1349,13 +1351,32 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
       const j = (Math.sin(tSec * 13.7) * 0.5 + Math.sin(tSec * 31.3) * 0.5) * 0.006;
       h.group.position.y = (h.group.userData.baseY !== undefined ? h.group.userData.baseY : 0.35) + j;
     }
+    /* idle life: every character breathes, blinks and shifts weight on its own rhythm */
+    (window.__robotGroups || []).forEach((r, i) => {
+      const rate = 0.75 + (i % 5) * 0.16;
+      const ph = i * 0.83;
+      if (r.key !== 'orchestrator') {
+        /* big enough to read on a phone: 0.06 m of bob plus a 2.4 degree weight shift */
+        r.group.position.y = 0.1 + 0.060 * Math.sin(tSec * rate + ph);
+        r.group.rotation.z = 0.042 * Math.sin(tSec * rate * 0.8 + ph * 1.3);
+        r.group.rotation.y = (r.key === 'security' ? 0.12 : r.key === 'support' ? -0.12 : 0)
+                           + 0.055 * Math.sin(tSec * rate * 0.47 + ph * 1.7);
+      }
+      const eyes = r.group.userData.eyes;
+      if (eyes && r.key !== 'orchestrator') {
+        const per = 3.2 + (i % 4) * 1.3;
+        const q = ((tSec + i * 1.1) % per) / per;
+        const bl = q < 0.05 ? Math.max(0.10, 1 - Math.abs(q - 0.025) / 0.025) : 1;
+        eyes.forEach((e) => { e.eye.scale.y = 0.78 * bl; e.socket.scale.y = 0.78 * bl; });
+      }
+    });
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
     dist += (targetDist - dist) * 0.1;
     if (CAMFACE) {
       /* a real close camera, honoured inside the loop so it does not snap back */
-      camera.position.set(0, 2.80, 1.30);
-      camera.lookAt(0, 2.76, 0);
+      camera.position.set(0, 2.74, 0.62);
+      camera.lookAt(0, 2.72, 0);
     } else {
       camera.position.set(Math.sin(yaw) * dist, 1.65 + pitch * 3.0, Math.cos(yaw) * dist);
       camera.lookAt(0, 1.30, -0.6);
@@ -1374,13 +1395,15 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     placed.sort((a, b) => b.y - a.y);
     const put = [];
     for (const p of placed) {
+      const wEl = p.el.offsetWidth || 92, hEl = p.el.offsetHeight || 34;
       let y = p.y;
-      for (let k = 0; k < 8; k++) {
-        const hit = put.find((q) => Math.abs(q.x - p.x) < 60 && Math.abs(q.y - y) < 23);
+      for (let k = 0; k < 30; k++) {
+        const hit = put.find((q) => Math.abs(q.x - p.x) < (q.w + wEl) / 2 + 4 &&
+                                     Math.abs(q.y - y) < (q.h + hEl) / 2 + 3);
         if (!hit) break;
-        y = hit.y - 23;
+        y = hit.y - (hit.h + hEl) / 2 - 4;
       }
-      put.push({ x: p.x, y });
+      put.push({ x: p.x, y, w: wEl, h: hEl });
       p.el.style.display = 'flex';
       const cx = Math.max(42, Math.min(w - 42, p.x));
       p.el.style.transform = 'translate(-50%,-100%) translate(' + cx.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
@@ -1388,6 +1411,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     composer.render();
   }
   frame();
+  /* the phone is the target: re-derive the frame on every resize and rotation */
+  const reframe = () => { try { resize(); targetDist = baseDist(); dist = targetDist; } catch (e) {} };
+  window.addEventListener('resize', reframe);
+  window.addEventListener('orientationchange', () => setTimeout(reframe, 140));
 
   return {
     dispose() {
