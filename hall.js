@@ -437,7 +437,7 @@ function mouthGeometry(curveY, width) {
     const t = i / N, x = (t - 0.5) * width, y = curveY * Math.pow((t - 0.5) * 2, 2);
     pts.push(new THREE.Vector3(x, y, 0));
   }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0055, 6, false);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.0130, 8, false);
 }
 
 function buildRefRobot(role, cfg) {
@@ -458,7 +458,8 @@ function buildRefRobot(role, cfg) {
     sph(0.10, trim, sg * 0.17, 0.50, 0);                           // knee
     cyl(0.075, 0.42, body, sg * 0.17, 0.71, 0);                    // thigh
   });
-  box(0.62, 0.28, 0.46, body, 0, 1.04, 0);                         // pelvis
+  const pelvisMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#1b2330'), roughness: 1.0, metalness: 0.0 });
+  box(0.62, 0.28, 0.46, pelvisMat, 0, 1.04, 0);                     // pelvis: matte, its top face was catching the spot
   const waistMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#123a55'), transparent: true, opacity: 0.55, depthWrite: false });
   const waist = new THREE.Mesh(new THREE.TorusGeometry(0.30 * K, 0.035 * K, 8, 26), waistMat);
   waist.position.set(0, 1.20 * K, 0); waist.rotation.x = Math.PI / 2; waist.visible = false; G.add(waist);
@@ -480,22 +481,25 @@ function buildRefRobot(role, cfg) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
   const rimMat = new THREE.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
   [-1, 1].forEach((sg) => {
-    const rim = new THREE.Mesh(new THREE.RingGeometry(0.085 * K, 0.115 * K, 26), rimMat);
+    const rimG = new THREE.RingGeometry(1, 1.35, 32); rimG.scale(0.055 * K, 0.039 * K, 1);
+    const rim = new THREE.Mesh(rimG, rimMat);
     rim.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.212 * K); rim.userData.isFace = true; G.add(rim);
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.085 * K, 26), eyeMat);
+    const eyeG = new THREE.CircleGeometry(1, 32); eyeG.scale(0.055 * K, 0.039 * K, 1);   // 1.4:1 lens, not a circle
+    const eye = new THREE.Mesh(eyeG, eyeMat);
     eye.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.216 * K); eye.userData.isFace = true; G.add(eye);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.030 * K, 16), new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.85 }));
+    const pupG = new THREE.CircleGeometry(1, 20); pupG.scale(0.020 * K, 0.014 * K, 1);
+    const pupil = new THREE.Mesh(pupG, new THREE.MeshBasicMaterial({ color: 0x081018, transparent: true, opacity: 0.85 }));
     pupil.position.set(sg * 0.12 * K, (headY + 0.02) * K, 0.220 * K); pupil.userData.isFace = true; G.add(pupil);
     eyes.push({ eye, socket: rim, side: sg, baseX: sg * 0.12 * K, baseY: (headY + 0.02) * K });
   });
   /* mouth: a light slit, not a cartoon mouth. Curvature from P, width from A. */
-  const mouthMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#8fd8ff'), transparent: true,
-    opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mouthMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e6f7ff'), transparent: true,
+    opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false });
   const mouth = new THREE.Mesh(new THREE.BufferGeometry(), mouthMat);
-  mouth.position.set(0, (headY - 0.10) * K, 0.213 * K);
+  mouth.position.set(0, (headY - 0.145) * K, 0.224 * K);
   mouth.userData.isFace = true; G.add(mouth);
   G.userData.mouth = mouth;
-  cyl(0.012, 0.22, trim, 0.13, headY + 0.31, 0);                   // antenna
+  cyl(0.012, 0.22, trim, 0, headY + 0.31, 0);                      // antenna on the centre line
   G.userData.eyes = eyes;
   G.userData.topY = (headY + 0.60) * K;
   G.userData.headR = 0.20 * K;
@@ -973,7 +977,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         new THREE.MeshStandardMaterial({ color: 0x16233a, metalness: 0.8, roughness: 0.32 }));
       back.position.set(pos[0], 0.72, pos[1] - 0.34); scene.add(back);
       const backEdge = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.03),
-        new THREE.MeshStandardMaterial({ color: 0x6fb8ff, emissive: 0x6fb8ff, emissiveIntensity: 1.6 }));
+        new THREE.MeshStandardMaterial({ color: 0x6fb8ff, emissive: 0x6fb8ff, emissiveIntensity: 0.30 }));
       backEdge.position.set(pos[0], 1.04, pos[1] - 0.3); scene.add(backEdge);
       g.position.y = 0.35;
     }
@@ -1150,9 +1154,10 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
         /* neglect: after 10 s with no interaction the character acts on its own */
         const idleMs = Date.now() - window.__lastInteraction;
         window.__idleMs = idleMs;
+        if (idleMs <= 10000) gOrch.group.rotation.z = 0;         // zero tilt in the default state
         if (idleMs > 10000) {
           const k = (idleMs - 10000) / 1000;
-          gOrch.group.rotation.z += Math.sin(tSec * 0.9) * 0.02;
+          gOrch.group.rotation.z = Math.sin(tSec * 0.9) * 0.02;   // absolute and symmetric, never accumulated
           window.__idleAction = { at: Date.now(), tilt: +(Math.sin(tSec * 0.9) * 0.02).toFixed(3), seconds: +k.toFixed(1) };
         }
       }
