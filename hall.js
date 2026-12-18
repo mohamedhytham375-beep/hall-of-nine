@@ -86,19 +86,7 @@ function backdropTexture() {
     x += w + 14;
   }
 
-  g.textAlign = 'center';
-  g.shadowColor = '#4ea8ff'; g.shadowBlur = 50;
-  g.fillStyle = '#eaf4ff';
-  g.font = 'bold 150px system-ui, sans-serif';
-  g.fillText('Instinct', W / 2, 215);
-  g.shadowColor = '#a06bff'; g.shadowBlur = 28;
-  g.fillStyle = '#bcd8ff';
-  g.font = '600 50px system-ui, sans-serif';
-  g.fillText('Autonomous AI Enterprise', W / 2, 288);
-  g.shadowBlur = 0;
-  g.fillStyle = 'rgba(150,190,240,0.7)';
-  g.font = '500 34px system-ui, sans-serif';
-  g.fillText('Plan  ·  Execute  ·  Learn  ·  Grow', W / 2, 342);
+  /* the wordmark used to sit in the middle of the frame; the hall is the content */
 
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -147,7 +135,17 @@ function buildRobot(role, cfg) {
 
   const identityCol = accent.clone();
   const bodyCol = identityCol.clone().multiplyScalar(black ? 0.55 : (alive ? 1.0 : 0.78));
-  const shell = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.4, metalness: 0.35 });
+  /* M1 metal / M2 glass / M3 rubber, assigned per character; the accent tints it */
+  const MAT_CLASS = { security: 'metal', orchestrator: 'metal', developer: 'metal',
+                      analytics: 'glass', learning: 'glass', media: 'glass',
+                      researcher: 'rubber', innovator: 'rubber', support: 'rubber' };
+  const matClass = MAT_CLASS[(role.agent_id || '').split('.').pop()] || 'metal';
+  const tint = (c, k) => c.clone().multiplyScalar(k);
+  const shell = matClass === 'metal'
+    ? new THREE.MeshPhysicalMaterial({ color: tint(new THREE.Color('#7C828E'), 1).lerp(bodyCol, 0.35), metalness: 1.0, roughness: 0.32, clearcoat: 0.4, clearcoatRoughness: 0.25, envMapIntensity: 1.35 })
+    : matClass === 'glass'
+      ? new THREE.MeshPhysicalMaterial({ color: new THREE.Color('#101820'), metalness: 0.0, roughness: 0.06, transmission: 1.0, ior: 1.5, thickness: 0.45, envMapIntensity: 1.5, transparent: true })
+      : new THREE.MeshPhysicalMaterial({ color: tint(new THREE.Color('#23262D'), 1).lerp(bodyCol, 0.30), metalness: 0.0, roughness: 0.85, envMapIntensity: 0.8 });
   const shell2 = new THREE.MeshStandardMaterial({
     color: identityCol.clone().lerp(new THREE.Color(0xf2f6ff), black ? 0.10 : 0.55).multiplyScalar(alive ? 1.0 : 0.86),
     roughness: 0.5, metalness: 0.4 });
@@ -250,6 +248,7 @@ export function identityGate(rows) {
 
 export function mountHall({ container, labelLayer, robots, onPick }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x04060c, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -262,12 +261,30 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
   window.__scene = scene; window.__camera = camera; window.__renderer = renderer; window.__THREE = THREE;
 
-  scene.add(new THREE.AmbientLight(0x7f9fd8, 0.7));
-  scene.add(new THREE.HemisphereLight(0x9fd0ff, 0x0a1018, 0.65));
-  const key = new THREE.DirectionalLight(0xcfe4ff, 2.0); key.position.set(2.5, 5, 6); scene.add(key);
-  const rimL = new THREE.DirectionalLight(0x5b6bff, 1.6); rimL.position.set(-6, 3, -4); scene.add(rimL);
-  const rimR = new THREE.DirectionalLight(0xb44bff, 1.4); rimR.position.set(6, 3, -4); scene.add(rimR);
-  const front = new THREE.PointLight(0x66c8ff, 14, 16, 2); front.position.set(0, 2.2, 4.5); scene.add(front);
+  /* a small lit room, baked to a PMREM environment: metal and glass have nothing
+     to reflect without it, and no light rig fixes that. */
+  const envScene = new THREE.Scene();
+  const envPanels = [
+    [6, 3, 0.1, 0xbfe4ff, 6, 3.2, -6],    [-7, 3, 0.1, 0x5a7bff, 4, 3.2, -3],
+    [0.1, 5, 4, 0x9a6bff, -6, 2.4, 2],    [0.1, 4, 3, 0x2a3f66, 6, 1.8, 2],
+    [5, 0.1, 5, 0x1b2436, 0, -2.6, 0],    [3, 2.2, 0.1, 0xffd9a8, 0, 4.4, 6]
+  ];
+  envPanels.forEach(([w, h, d, col, x, y, z]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
+    m.position.set(x, y, z); envScene.add(m);
+  });
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envRT = pmrem.fromScene(envScene, 0.06);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 1.0;
+
+  /* one key, one rim, one faint fill - nothing else lights the hall */
+  const keyLight = new THREE.DirectionalLight(0xdfeeff, 2.6); keyLight.position.set(3.2, 6.0, 4.5); scene.add(keyLight);
+  const rimLight2 = new THREE.DirectionalLight(0x7a86ff, 1.5); rimLight2.position.set(-5.0, 3.4, -6.0); scene.add(rimLight2);
+  const fillLight = new THREE.DirectionalLight(0x334a6e, 0.35); fillLight.position.set(-2.0, 1.6, 5.0); scene.add(fillLight);
+  /* the old four-light rig is gone; key/rim/fill above replace it */
 
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(70, 34), new THREE.MeshBasicMaterial({ color: 0x070b16 }));
   sky.position.set(0, 8, -19); scene.add(sky);
@@ -302,7 +319,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   [[-5.4, 0x2f7bff], [5.4, 0xa63bff]].forEach(([x, hex]) => {
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 7, 12), neonMat(hex, 2.2));
     tube.position.set(x, 3.4, -8.5); scene.add(tube);
-    const pl = new THREE.PointLight(hex, 10, 14, 2); pl.position.set(x, 3.0, -7.0); scene.add(pl);
+
     // عمود ضوء (volumetric وهمي)
     const shaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.06, 1.35, 6.4, 18, 1, true),
@@ -315,11 +332,16 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   strip.position.set(0, 4.0, -9.4); scene.add(strip);
 
   /* ---------- التوزيع ---------- */
-  const layout = {
-    researcher: [-1.85, -1.3], innovator: [-0.62, -1.45], developer: [0.62, -1.45], media: [1.85, -1.3],
-    security: [-1.6, 0.9], analytics: [-0.54, 1.05], learning: [0.54, 1.05], support: [1.6, 0.9],
-    orchestrator: [0, -0.2]
-  };
+  /* one readable arc: every character gets its own screen column, the leader
+     sits centre and forward, the wings fall back along a gentle curve. */
+  const ARC_STEP = 2.15, ARC_R = 26;
+  const SLOT = ['media', 'analytics', 'security', 'researcher', 'orchestrator',
+                'innovator', 'developer', 'support', 'learning'];
+  const layout = {};
+  SLOT.forEach((k, i) => {
+    const x = (i - 4) * ARC_STEP;
+    layout[k] = [x, k === 'orchestrator' ? 0.6 : -Math.pow(Math.abs(x), 2) / ARC_R];
+  });
   const scales = {
     researcher: 1.0, innovator: 0.95, developer: 1.03, media: 0.98,
     security: 1.16, analytics: 1.0, learning: 0.97, support: 0.84, orchestrator: 1.34
@@ -591,9 +613,7 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     // ضوء rim من ورا الروبوت بلونه
     (window.__robotGroups = window.__robotGroups || []);
     const mv = ((bots[key] ? bots[key].P : 0) + 1) / 2;   // PAD pleasure drives the rim
-    const rimLight = new THREE.PointLight(new THREE.Color(role.accent), (alive ? 1.6 : 0.35) * (0.7 + mv * 0.9), 2.0, 2);
-    rimLight.position.set(pos[0], 1.25, pos[1] - 0.75);
-    scene.add(rimLight);
+    /* per-character point lights removed: the env map and the rim carry it now */
     const backGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
       new THREE.MeshBasicMaterial({
         map: glowCache[role.runtime_status], color: new THREE.Color(role.accent),
@@ -619,9 +639,19 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   /* ---------- كاميرا ---------- */
   let yaw = 0, pitch = 0.06, targetYaw = 0, targetPitch = 0.06;
   let dist = 8.4, targetDist = 8.4, userZoomed = false;
+  /* fit the whole hall: the distance that keeps every character inside the
+     vertical and horizontal field of view, with a 8% margin. */
+  const hallExtent = (() => {
+    let maxAbsX = 0, minZ = 0, maxZ = 0;
+    ORDER.forEach((k) => { const p = layout[k]; if (!p) return;
+      maxAbsX = Math.max(maxAbsX, Math.abs(p[0])); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); });
+    return { halfW: maxAbsX + 0.75, halfD: (maxZ - minZ) / 2 + 0.6 };   // character half-width + margin
+  })();
   const baseDist = () => {
     const a = container.clientWidth / Math.max(container.clientHeight, 1);
-    return a < 0.85 ? 8.4 : 4.7;
+    const halfV = Math.tan((camera.fov * Math.PI / 180) / 2);
+    const halfH = halfV * a;
+    return Math.max(hallExtent.halfW / halfH, 1.05 / halfV) * 1.06;   // width fit, 2.1 m of height
   };
 
   const composer = new EffectComposer(renderer);
@@ -725,8 +755,8 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     yaw += (targetYaw - yaw) * 0.12;
     pitch += (targetPitch - pitch) * 0.12;
     dist += (targetDist - dist) * 0.1;
-    camera.position.set(Math.sin(yaw) * dist, 1.15 + pitch * 5.0, Math.cos(yaw) * dist);
-    camera.lookAt(0, 1.0, -0.4);
+    camera.position.set(Math.sin(yaw) * dist, 1.65 + pitch * 3.0, Math.cos(yaw) * dist);
+    camera.lookAt(0, 1.25, -0.4);
 
     const w = container.clientWidth, h = container.clientHeight;
     const placed = [];
