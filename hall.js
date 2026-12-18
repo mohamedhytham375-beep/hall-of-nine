@@ -1465,22 +1465,30 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
             if (o.userData.stageDim) o.visible = false;      // the bright additive planes stay off behind
           }
         };
-        let R = 6.0, edgePx = 1e9;
-        const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-        for (let it = 0; it < 6; it++) {
+        /* place them by screen budget, not by a world radius: the lateral spread is
+           capped by the frame width at their depth, so no body can reach an edge */
+        const halfV2 = Math.tan(camera.fov * Math.PI / 360);
+        const aspect2 = VW / Math.max(VH, 1);
+        let R = 5.2, edgePx = 0;
+        for (let it = 0; it < 3; it++) {
           edgePx = 0;
-          others.forEach((x, i) => {
-            const t = others.length > 1 ? i / (others.length - 1) : 0.5;
-            const ang = -0.72 + 1.44 * t;                   // a shallow arc, not a row
-            const nx = gp.x + Math.sin(ang) * R, nz = gp.z - Math.cos(ang) * R;
+          const depth = d + R;
+          const halfWworld = depth * halfV2 * aspect2 * 0.90;
+          const X = Math.max(0.55, halfWworld - 0.85);
+          others.forEach((x, i2) => {
+            const t = (i2 + 0.5) / others.length;                    // 0..1 across the hall
+            const nx = gp.x + (-X + 2 * X * t) * (i2 % 2 ? 0.92 : 1.0);
+            const nz = gp.z - R * (1 + 0.17 * i2);                   // each one a step further back
             placeAt(x.key, nx, nz);
+          });
+          for (const x of others) {
             const bb2 = new THREE.Box3().setFromObject(x.group);
             corners[0].set(bb2.min.x, bb2.max.y, bb2.min.z); corners[1].set(bb2.max.x, bb2.max.y, bb2.min.z);
             corners[2].set(bb2.min.x, bb2.min.y, bb2.min.z); corners[3].set(bb2.max.x, bb2.min.y, bb2.min.z);
             for (const v of corners) { v.project(camera); edgePx = Math.max(edgePx, Math.abs(v.x) * VW * 0.5); }
-          });
-          if (edgePx < VW * 0.5 - 36) break;
-          R *= 1.25;
+          }
+          if (edgePx < VW * 0.5 - 24) break;
+          R *= 1.6;
         }
         window.__hall = { radius: +R.toFixed(2), maxEdgePx: Math.round(edgePx), halfW: Math.round(VW * 0.5), others: others.length };
         window.__fit = { safeBottom: SAFE, selH, labH, usable, dist: +d.toFixed(3), cy: +cy.toFixed(3), vh: VH };
