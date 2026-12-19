@@ -1,0 +1,231 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قاعة التسعة</title>
+<style>
+html,body{margin:0;height:100%;height:100dvh;background:#05060f;overflow:hidden;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
+#c{position:absolute;inset:0;height:100dvh}
+#l{position:absolute;inset:0;pointer-events:none}
+#gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#0d1224,#05060f 70%);z-index:10}
+#gate button{font-size:20px;padding:16px 34px;border-radius:40px;border:1px solid #3a4b74;background:#101a30;color:#dfe9ff;cursor:pointer;letter-spacing:.5px}
+#gate button:hover{background:#16233f;border-color:#5b78b8}
+
+.bot-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;
+  background:rgba(8,12,22,.55);border:1px solid rgba(110,150,220,.35);border-radius:10px;padding:5px 10px;
+  color:#dfe9ff;font-family:system-ui,Tahoma,sans-serif;cursor:pointer;pointer-events:auto;backdrop-filter:blur(4px);
+  transition:opacity .2s,border-color .2s}
+.bot-label b{font-size:13px;font-weight:600;line-height:1.15}
+.bot-label i{font-size:10px;font-style:normal;color:#8fa6cc;line-height:1.1}
+.bot-label s{font-size:10px;text-decoration:none;color:#7fd0ff}
+.bot-label:hover{border-color:rgba(150,200,255,.8)}
+#grain{position:absolute;inset:0;pointer-events:none;z-index:8;opacity:.015;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>")}
+#hint{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#5d6b8a;font-size:12px;z-index:9}
+</style></head><body>
+<div id="c"></div><div id="l"></div>
+<div id="gate"><button id="enter">ادخل القاعة</button></div>
+<div id="grain"></div>
+<div id="hint2" style="position:fixed;left:0;right:0;bottom:86px;text-align:center;font:500 13px/1.6 system-ui,sans-serif;color:#9fc6dd;opacity:.85;pointer-events:none;z-index:30;direction:rtl">اضغط على اسم من التسعة</div>
+<script src="voice.js?v=1.2.1"></script>
+<script src="lipsync.js?v=1.1.0"></script>
+<script type="module">
+import { mountHall } from './hall.js';
+import { attachMotion } from './motion-kit.js';
+import { recordOpen, recordTouch, receiptLine } from './sessionLog.js';
+
+const AR = {orchestrator:'القائد', security:'الأمن', researcher:'الباحث', analytics:'التحليلات',
+            media:'الإعلام', innovator:'المبتكر', developer:'المطور', support:'الدعم', learning:'التعلم'};
+
+recordOpen();
+
+const data = await (await fetch('./robots.json')).json();
+window.__hall = mountHall({ container: document.getElementById('c'), labelLayer: document.getElementById('l'),
+                            robots: data.robots, onPick(agentId){ recordTouch(agentId); const k=String(agentId).split('.')[1]; if (window.__press) window.__press(k); if (window.__playVoice) window.__playVoice(k); } });
+/* ---- the selector: nine names, one character on stage ---- */
+(function(){
+  const bar = document.createElement('div'); bar.id = 'sel';
+  bar.style.cssText = 'position:absolute;left:0;right:0;bottom:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;z-index:9;padding:0 8px';
+  window.__selBar = bar;
+  document.body.appendChild(bar);
+  window.__buildSel = function (roles) {
+    bar.innerHTML = '';
+    roles.forEach(function (r, i) {
+      const b = document.createElement('button');
+      b.textContent = r.role_ar; b.dataset.i = i;
+      b.style.cssText = 'font:11px system-ui,Tahoma;padding:6px 9px;border-radius:9px;border:1px solid rgba(110,150,220,.35);background:rgba(8,12,22,.72);color:#dfe9ff;cursor:pointer';
+      b.onclick = function () { window.__mobIdx = i; };
+      bar.appendChild(b);
+    });
+  };
+  window.__markSel = function () {
+    [...bar.children].forEach(function (b, i) {
+      b.style.borderColor = (i === (window.__mobIdx || 0)) ? 'rgba(150,220,255,.95)' : 'rgba(110,150,220,.35)';
+      b.style.background = (i === (window.__mobIdx || 0)) ? 'rgba(20,50,80,.9)' : 'rgba(8,12,22,.72)';
+    });
+  };
+})();
+try { window.__motion = attachMotion({ techniques: { roll: true, float: true, beat: true } }); } catch (e) { console.warn('motion-kit', e); }
+try { window.__buildSel && window.__buildSel(data.robots); setInterval(() => window.__markSel && window.__markSel(), 300); } catch (e) {}
+/* ---- lipsync: the voice drives uOpen, delayed 20 ms so the mouth never leads the sound ---- */
+window.__voiceOpen = 0; window.__voiceDelayMs = 20;
+window.__playVoice = async function (key) {
+  const LS = window.HallLipsync; if (!LS) return null;
+  try {
+    const buf = await (await fetch('./audio/' + key + '.mp3')).arrayBuffer();
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await ac.decodeAudioData(buf.slice(0));
+    const an = await LS.analyze(ab, {});
+    const src = ac.createBufferSource(); src.buffer = ab; src.connect(ac.destination);
+    const t0 = ac.currentTime + 0.05; src.start(t0);
+    const t0p = performance.now() + 50;
+    let done = false; src.onended = () => { done = true; window.__voiceOpen = 0; };
+    (function tick() {
+      if (done) return;
+      const el = performance.now() - t0p - window.__voiceDelayMs;
+      let o = 0;
+      for (let i = 0; i < an.track.length; i++) { if (an.track[i].t <= el) o = an.track[i].open; else break; }
+      window.__voiceOpen = o;
+      requestAnimationFrame(tick);
+    })();
+    window.__lastVoice = { role: key, frames: an.track.length, durationMs: an.durationMs };
+    return an;
+  } catch (e) { console.warn('lipsync', e); return null; }
+};
+
+/* ---- the card: phase ring + the strongest link born from this visitor's behaviour ---- */
+function drawCard() {
+  const S = 1080;
+  const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  const bg = g.createRadialGradient(S/2, S*0.42, 40, S/2, S/2, S*0.75);
+  bg.addColorStop(0, '#0f1730'); bg.addColorStop(1, '#05060f');
+  g.fillStyle = bg; g.fillRect(0, 0, S, S);
+  const ORDER = Object.keys(window.__pad || {});
+  const cx = S/2, cy = S*0.46, R = S*0.27, r = S*0.055;
+  // phase ring: one arc per character, length from how far its mood sits from baseline
+  ORDER.forEach((k, i) => {
+    const b = window.__pad[k];
+    const a0 = (i / ORDER.length) * Math.PI * 2 - Math.PI/2;
+    const a1 = a0 + (Math.PI*2/ORDER.length) * 0.92;
+    const v0 = Math.max(0, Math.min(1, (b.P + 1) / 2));
+    g.beginPath(); g.arc(cx, cy, R, a0, a1);
+    g.strokeStyle = `rgba(${90 + 120*v0},${140 + 90*v0},${200 + 55*v0},0.18)`;
+    g.lineWidth = 2; g.lineCap = 'round'; g.stroke();
+  });
+  // the strongest link this visitor actually caused (falls back to the strongest pair)
+  const keys = ORDER;
+  const W = window.__chordW || {};
+  const wOf = (a, b) => W[a+'|'+b] || W[b+'|'+a] || 0;
+  const fired = new Set();
+  (window.__pulseLog || []).forEach(ev => (ev.chords || []).forEach(c => fired.add(ev.source + '|' + c.to)));
+  let best = null;
+  fired.forEach(pair => {
+    const [a, b] = pair.split('|');
+    const w = wOf(a, b);
+    if (!best || w > best.w) best = { a, b, w };
+  });
+  if (!best) {
+    for (let i = 0; i < keys.length; i++) for (let j = i+1; j < keys.length; j++) {
+      const w = wOf(keys[i], keys[j]);
+      if (!best || w > best.w) best = { a: keys[i], b: keys[j], w };
+    }
+  }
+  if (best) {
+    const ia = keys.indexOf(best.a), ib = keys.indexOf(best.b);
+    const p = (i) => [cx + Math.cos(i/keys.length*Math.PI*2 - Math.PI/2)*R, cy + Math.sin(i/keys.length*Math.PI*2 - Math.PI/2)*R];
+    const [x1,y1] = p(ia), [x2,y2] = p(ib);
+    g.save();
+    g.shadowColor = 'rgba(140,200,255,.9)'; g.shadowBlur = 26;
+    g.beginPath(); g.moveTo(x1,y1); g.quadraticCurveTo(cx, cy, x2, y2);
+    g.strokeStyle = 'rgba(170,215,255,.95)'; g.lineWidth = 14; g.lineCap = 'round'; g.stroke();
+    g.restore();
+    g.beginPath(); g.moveTo(x1,y1); g.quadraticCurveTo(cx, cy, x2, y2);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.stroke();
+    g.font = '600 34px system-ui, Tahoma, sans-serif';
+    g.textBaseline = 'middle';
+    /* each name sits on the exact line of its own arc end */
+    const nx1 = cx + (x1 - cx) * 1.17, nx2 = cx + (x2 - cx) * 1.17;
+    g.lineWidth = 8; g.strokeStyle = '#05060f'; g.lineJoin = 'round';
+    [[AR[best.a], nx1, y1], [AR[best.b], nx2, y2]].forEach(([t, x, y]) => {
+      g.strokeText(t, x, y); g.fillStyle = '#ffffff'; g.fillText(t, x, y);
+    });
+    g.textBaseline = 'alphabetic';
+  }
+  g.textAlign = 'center'; g.fillStyle = '#eaf1ff';
+  g.font = '600 44px system-ui, Tahoma, sans-serif';
+  g.fillText('قاعتك', cx, S*0.10);
+  g.font = '500 34px system-ui, Tahoma, sans-serif';
+  g.fillStyle = '#b9c9e8';
+  if (best) g.fillText(`أقوى رابطة في زيارتك: ${AR[best.a]} و${AR[best.b]}`, cx, S*0.86);
+  g.font = '400 26px system-ui, Tahoma, sans-serif';
+  g.fillStyle = '#7f8fb3';
+  g.direction = 'ltr';
+  g.fillText(receiptLine(), cx, S*0.94);
+  const vs = verdict();
+  /* the receipt line already carries the first-touch seconds; this only adds a
+     failure that the receipt cannot express */
+  if (vs && !vs.pass) { g.fillStyle = '#8fa3c8'; g.font = '500 24px system-ui, Tahoma, sans-serif'; g.fillText(vs.text, cx, S*0.975); }
+  return cv;
+}
+window.__exportCard = () => {
+  const cv = drawCard();
+  const url = cv.toDataURL('image/png');
+  window.__lastCard = url;
+  const a = document.createElement('a'); a.href = url; a.download = 'hall-card.png'; a.click();
+  return url;
+};
+
+/* ---- first 5 seconds: one click unlocks sound, one character answers ---- */
+document.getElementById('enter').addEventListener('click', () => {
+  document.getElementById('gate').style.display = 'none';
+  
+  const NINE = ['orchestrator','security','researcher','analytics','media','innovator','developer','support','learning'];
+  const k = window.__bagNext ? window.__bagNext() : 'media';
+  if (NINE.includes(k)) recordTouch(k);
+  const entry = (window.__robotGroups || []).find(r => r.key === k);
+  if (entry) {
+    const cam = window.__camera.position, g = entry.group;
+    const s0 = { x: g.position.x, z: g.position.z };
+    const dx = cam.x - s0.x, dz = cam.z - s0.z, L = Math.hypot(dx, dz) || 1;
+    const step = Math.min(1.15, L - 3.2);           // walk toward the visitor, stop short
+    const s1 = { x: s0.x + dx / L * step, z: s0.z + dz / L * step };
+    const t0 = performance.now(), D = 1200;
+    const ease = u => u < 0.5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
+    const walk = () => {
+      const u = Math.min(1, (performance.now() - t0) / D), e = ease(u);
+      g.position.x = s0.x + (s1.x - s0.x) * e;
+      g.position.z = s0.z + (s1.z - s0.z) * e;
+      g.lookAt(cam.x, g.position.y, cam.z);
+      if (u < 1) requestAnimationFrame(walk);
+    };
+    requestAnimationFrame(walk);
+  }
+  if (window.__feed) {
+    window.__feed(k, 'approached', 1);
+    setTimeout(() => window.__feed(k, 'greeted', 1), 420);
+  }
+  /* the keyboard line is gone: the bar shows the nine names and the hint, nothing else */
+}, { once: true });
+
+addEventListener('keydown', (e) => { if (e.key === 's' || e.key === 'S') window.__exportCard(); });
+window.__receipt = () => receiptLine();
+/* ---- silent thresholds: named, and measured on every run ---- */
+function storageOk() { try { localStorage.setItem('__p', '1'); localStorage.removeItem('__p'); return true; } catch (e) { return false; } }
+function verdict() {
+  /* on file:// a phone browser gives no storage: there is nothing to judge, so
+     the card stays quiet instead of claiming "opened and closed" wrongly */
+  if (!storageOk()) return null;
+  const raw = (() => { try { return JSON.parse(localStorage.getItem('hall_of_nine_log_v1')) || {}; } catch (e) { return {}; } })();
+  const touches = raw.touches || {};
+  const firstSec = raw.firstOpen && raw.firstTouch ? (raw.firstTouch - raw.firstOpen) / 1000 : null;
+  if (firstSec !== null && firstSec > 15) return { pass: false, text: `first touch after ${Math.round(firstSec)}s · over 15s` };
+  if ((raw.sessions || 0) === 1 && Object.keys(touches).length === 0) return { pass: false, text: 'opened and closed · no touch' };
+  if (firstSec === null) return { pass: false, text: 'no touch yet' };
+  return { pass: true, text: `first touch ${Math.round(firstSec)}s` };
+}
+window.__verdict = verdict;
+window.__ready = true;
+</script><script id="hint2-lift">
+addEventListener('load',function(){var s=document.getElementById('sel'),h=document.getElementById('hint2');
+function f(){if(s&&h)h.style.bottom=(s.offsetHeight+14)+'px';}f();setInterval(f,500);});
+</script>
+</body></html>
