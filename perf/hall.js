@@ -1148,26 +1148,34 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 0.85);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
-  /* ---------- adaptive quality: measure the frame, step down fast, step up slowly ---------- */
+  /* ---------- quality: calibrate once behind the gate, then lock for the session ----------
+     The page's animation delta is clamped at 50 ms (rawDt), so a governor chasing 16.7 ms can
+     never win: it walked to the floor and resized the canvas while the user watched, which is
+     what read as shimmer and glitching. Now it measures for one 3 s window, picks one level and
+     stops. If dropping resolution does not improve the frame, resolution was never the problem,
+     so it goes back up before locking. */
   const QUALITY = (() => {
     const qp = new URLSearchParams(location.search);
     const qParam = qp.get('q');
     const pinned = (qParam !== null && qParam !== '') ? Math.max(0, Math.min(3, Number(qParam) | 0)) : null;
     const hudOn = qp.get('hud') === '1';
-    const TARGET = 1000 / 60;
-    const WIN = 60;
-    const DWELL = 900;
+    const CAP_MS = 50;        /* the page's own frame ceiling (rawDt is clamped to 0.05 s) */
+    const CAL_MS = 3000;      /* the whole calibration window, spent behind the gate */
+    const STEP_MS = 900;      /* frames each level gets before it is judged */
+    const MIN_PR = 0.75;      /* resolution floor: below this the scene reads as mush */
+    const dprCap = () => (window.innerWidth >= 768 ? 1.5 : 2);
     const LEVELS = [
-      { name: 'L0 full',    pr: Math.min(window.devicePixelRatio || 1, 2), bloom: 1.0 },
-      { name: 'L1 dpr1',    pr: Math.min(window.devicePixelRatio || 1, 1), bloom: 1.0 },
-      { name: 'L2 bloom/2', pr: Math.min(window.devicePixelRatio || 1, 1), bloom: 0.5 },
-      { name: 'L3 lean',    pr: Math.min(window.devicePixelRatio || 1, 1) * 0.75, bloom: 0.5 }
+      { name: 'L0 full',    pr: () => Math.max(MIN_PR, Math.min(window.devicePixelRatio || 1, dprCap())), bloom: 1.0 },
+      { name: 'L1 dpr1',    pr: () => Math.max(MIN_PR, Math.min(window.devicePixelRatio || 1, 1)), bloom: 1.0 },
+      { name: 'L2 bloom/2', pr: () => Math.max(MIN_PR, Math.min(window.devicePixelRatio || 1, 1)), bloom: 0.5 },
+      { name: 'L3 lean',    pr: () => Math.max(MIN_PR, Math.min(window.devicePixelRatio || 1, 1) * 0.75), bloom: 0.5 }
     ];
     let level = pinned === null ? 0 : pinned;
-    let lastChange = performance.now();
-    let goodStreak = 0;
+    let locked = pinned !== null;
+    let changes = 0;
+    const calibration = [];
+    let calStart = 0, stepStart = 0, stepFrames = [], prevP75 = null;
     let msAvg = 0, lastPaint = 0;
-    const win = [];
     const hud = hudOn ? document.createElement('div') : null;
     if (hud) {
       hud.id = 'qhud';
@@ -1178,34 +1186,55 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     }
     function paint() {
       if (!hud) return;
-      hud.textContent = (1000 / msAvg).toFixed(0) + ' fps  ' + msAvg.toFixed(1) + ' ms  ' + LEVELS[level].name + (pinned === null ? '' : '  (pinned)');
+      hud.textContent = (1000 / msAvg).toFixed(0) + ' fps  ' + msAvg.toFixed(1) + ' ms  ' + LEVELS[level].name +
+        (pinned !== null ? '  (pinned)' : (locked ? '  locked' : '  calibrating'));
+    }
+    function p75Of(arr) {
+      if (!arr.length) return 0;
+      const s = arr.slice().sort((a, b) => a - b);
+      return s[Math.min(s.length - 1, Math.floor(s.length * 0.75))];
     }
     function setLevel(n) {
-      level = Math.max(0, Math.min(3, n | 0));
-      win.length = 0;
-      goodStreak = 0;
-      lastChange = performance.now();
+      const v = Math.max(0, Math.min(3, n | 0));
+      if (v === level) return;
+      level = v;
+      changes++;
       resize();
       paint();
     }
+    function lock() { locked = true; paint(); }
     function sample(dtMs) {
       if (!(dtMs > 0) || dtMs > 400) return;
-      win.push(dtMs);
-      if (win.length > WIN) win.shift();
       msAvg = msAvg ? msAvg * 0.85 + dtMs * 0.15 : dtMs;
       const t = performance.now();
       if (t - lastPaint > 250) { lastPaint = t; paint(); }
-      if (pinned !== null || win.length < 20 || t - lastChange < DWELL) return;
-      const s = win.slice().sort((a, b) => a - b);
-      const p75 = s[Math.floor(s.length * 0.75)];
-      if (p75 > TARGET * 1.35 && level < 3) { setLevel(level + 1); return; }
-      if (p75 < TARGET * 0.80 && level > 0) { if (++goodStreak >= 3) setLevel(level - 1); }
-      else goodStreak = 0;
+      if (locked) return;
+      if (!calStart) { calStart = t; stepStart = t; }
+      stepFrames.push(dtMs);
+      if (t - stepStart < STEP_MS) return;
+      const p = p75Of(stepFrames);
+      calibration.push({ level: level, name: LEVELS[level].name, p75: +p.toFixed(1), frames: stepFrames.length });
+      stepFrames = [];
+      stepStart = t;
+      const improved = prevP75 === null || p < prevP75 * 0.88;
+      const done = (t - calStart) >= CAL_MS;
+      if (p <= CAP_MS || level >= 3 || done || !improved) {
+        /* resolution is not the bottleneck when a step bought nothing: go back up, then lock */
+        if (prevP75 !== null && !improved && level > 0) setLevel(level - 1);
+        lock();
+        return;
+      }
+      prevP75 = p;
+      setLevel(level + 1);
     }
-    function pixelRatio() { return LEVELS[level].pr; }
+    function pixelRatio() { return LEVELS[level].pr(); }
     function bloomScale() { return LEVELS[level].bloom; }
     function dispose() { if (hud) hud.remove(); }
-    window.__quality = { get level() { return level; }, set: setLevel, names: LEVELS.map((l) => l.name), pinned: pinned, hud: !!hud };
+    window.__quality = {
+      get level() { return level; }, get locked() { return locked; }, get changes() { return changes; },
+      set: setLevel, names: LEVELS.map((l) => l.name), pinned: pinned, calibration: calibration,
+      capMs: CAP_MS, hud: !!hud
+    };
     return { sample: sample, setLevel: setLevel, pixelRatio: pixelRatio, bloomScale: bloomScale, dispose: dispose, paint: paint };
   })();
   /* the composer sizes every pass in device pixels; the bloom pass is the one we scale */
@@ -1220,6 +1249,9 @@ export function mountHall({ container, labelLayer, robots, onPick }) {
     const w = container.clientWidth || 1, h = container.clientHeight || 1;
     renderer.setPixelRatio(QUALITY.pixelRatio());
     renderer.setSize(w, h, false);
+    /* the CSS size is pinned to the container: a quality step only touches the backing store */
+    renderer.domElement.style.width = w + 'px';
+    renderer.domElement.style.height = h + 'px';
     camera.aspect = w / h; camera.updateProjectionMatrix();
     composer.setSize(w, h);
     if (!userZoomed) targetDist = baseDist();
